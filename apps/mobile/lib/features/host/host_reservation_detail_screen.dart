@@ -189,15 +189,39 @@ class _HostReservationDetailScreenState
                       ],
                     ),
                     const SizedBox(height: AppSpacing.md),
+                    if (status.toUpperCase() == 'PENDING_HOST') ...<Widget>[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: AppColors.warningBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.warningBorder,
+                          ),
+                        ),
+                        child: Text(
+                          'Action required — accept or decline this booking request before it expires so dates stay accurate.',
+                          style: AppTypography.supporting.copyWith(
+                            color: AppColors.foreground,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                     _Row(
                       label: 'Guest',
                       value: guestName.isEmpty ? 'Guest' : guestName,
                     ),
                     _Row(
                       label: 'Contact',
-                      value: b?['guestPhone']?.toString() ??
-                          b?['guestEmail']?.toString() ??
-                          '—',
+                      value: status.toUpperCase() == 'CONFIRMED' ||
+                              status.toUpperCase() == 'COMPLETED'
+                          ? (b?['guestPhone']?.toString() ??
+                              b?['guestEmail']?.toString() ??
+                              'Available after confirmation')
+                          : 'Shared after guest payment is confirmed',
                     ),
                     _Row(
                       label: 'Property',

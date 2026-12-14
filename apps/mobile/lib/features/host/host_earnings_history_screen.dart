@@ -298,6 +298,16 @@ class _HostEarningsHistoryScreenState
                                       item['displayStatus']?.toString() ??
                                           item['status']?.toString() ??
                                           '';
+                                  final String transferState =
+                                      (item['transferStatus']?.toString() ?? '').toUpperCase();
+                                  final String? failureNote =
+                                      (transferState == 'FAILED' || transferState == 'REVERSED')
+                                          ? (item['transferFailureReason']?.toString().trim().isNotEmpty == true
+                                              ? item['transferFailureReason']!.toString().trim()
+                                              : 'Transfer did not complete — funds returned to Available.')
+                                          : (item['exceptionReason']?.toString().trim().isNotEmpty == true
+                                              ? item['exceptionReason']!.toString().trim()
+                                              : null);
 
                                   return Padding(
                                     padding: const EdgeInsets.symmetric(
@@ -345,10 +355,26 @@ class _HostEarningsHistoryScreenState
                                                       statusLabel,
                                                     if (sub.isNotEmpty) sub,
                                                   ].join(' · '),
-                                                  style: AppTypography.caption,
+                                                  style: AppTypography.caption.copyWith(
+                                                    color: failureNote != null
+                                                        ? AppColors.criticalText
+                                                        : AppColors.foregroundSecondary,
+                                                  ),
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
+                                                ),
+                                              if (failureNote != null)
+                                                Padding(
+                                                  padding: const EdgeInsets.only(top: 2),
+                                                  child: Text(
+                                                    failureNote,
+                                                    style: AppTypography.caption.copyWith(
+                                                      color: AppColors.criticalText,
+                                                    ),
+                                                    maxLines: 2,
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
                                                 ),
                                             ],
                                           ),

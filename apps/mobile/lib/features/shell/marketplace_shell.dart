@@ -97,6 +97,28 @@ class _MarketplaceShellState extends State<MarketplaceShell> {
             Positioned(
               left: 0,
               right: 0,
+              bottom: 0,
+              height: EditorialLayout.dockClearance(context) + 10,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[
+                        EditorialColors.background.withValues(alpha: 0.0),
+                        EditorialColors.background.withValues(alpha: 0.85),
+                        EditorialColors.background,
+                      ],
+                      stops: const <double>[0.0, 0.55, 1.0],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
               bottom: AppSpacing.mapPillBottom + bottom,
               child: ValueListenableBuilder<double>(
                 valueListenable: marketplaceSwipeOffset,

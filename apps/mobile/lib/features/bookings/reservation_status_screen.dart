@@ -1174,7 +1174,7 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
                 valueListenable: _clockNotifier,
                 builder: (BuildContext context, DateTime _, Widget? __) {
                   return _MetaRow(
-                    label: 'Payment window (display only)',
+                    label: 'Time left to pay',
                     value: _formatRemaining(booking.paymentRemaining),
                   );
                 },

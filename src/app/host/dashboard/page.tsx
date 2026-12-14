@@ -45,6 +45,7 @@ import type { HostDashboardTab, HostDashboardStats } from "@/components/host-das
 import { api } from "@/lib/api";
 import { validateHostWithdrawRequest } from "@/lib/phase7-guest-host-ui";
 import { formatNaira } from "@/lib/utils";
+import { APARTMENT_TYPES, apartmentTypeLabel, normalizeApartmentType } from "@/lib/apartment-types";
 import {
   hostBookingStatusLabel,
   hostPayoutStatusLabel,
@@ -272,7 +273,7 @@ export default function HostDashboardPage() {
   const [editingProperty, setEditingProperty] = useState<HostProperty | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editTagline, setEditTagline] = useState("");
-  const [editPropertyType, setEditPropertyType] = useState("Serviced Apartment");
+  const [editPropertyType, setEditPropertyType] = useState("STANDARD_FLAT");
   const [editSpaceType, setEditSpaceType] = useState("Entire place");
   const [editCity, setEditCity] = useState("Abuja");
   const [editNeighborhood, setEditNeighborhood] = useState("");
@@ -358,7 +359,7 @@ export default function HostDashboardPage() {
     // Reset all fields to defaults first
     setEditTitle(prop.title);
     setEditTagline("");
-    setEditPropertyType(prop.propertyType || "Serviced Apartment");
+    setEditPropertyType(normalizeApartmentType(prop.propertyType));
     setEditSpaceType(prop.spaceType || "Entire place");
     setEditCity(prop.city || "Abuja");
     setEditNeighborhood(prop.neighborhood || "");
@@ -390,7 +391,7 @@ export default function HostDashboardPage() {
         const p = data.property || data;
         setEditTitle(p.title || prop.title);
         setEditTagline(p.tagline || "");
-        setEditPropertyType(p.propertyType || prop.propertyType || "Serviced Apartment");
+        setEditPropertyType(normalizeApartmentType(p.propertyType || prop.propertyType));
         setEditSpaceType(p.spaceType || prop.spaceType || "Entire place");
         setEditCity(p.city || prop.city || "Abuja");
         setEditNeighborhood(p.neighborhood || prop.neighborhood || "");
@@ -507,7 +508,7 @@ export default function HostDashboardPage() {
 
   // New Property Form State
   const [title, setTitle] = useState("");
-  const [propertyType, setPropertyType] = useState("Serviced Apartment");
+  const [propertyType, setPropertyType] = useState("STANDARD_FLAT");
   const [spaceType, setSpaceType] = useState("Entire place");
   const [city, setCity] = useState("Abuja");
   const [neighborhood, setNeighborhood] = useState("Maitama");
@@ -519,7 +520,7 @@ export default function HostDashboardPage() {
   const [maxGuests, setMaxGuests] = useState(4);
   const [powerType, setPowerType] = useState("Solar + Inverter");
   const [coverImage, setCoverImage] = useState(
-    "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80"
+    ""
   );
   const [description, setDescription] = useState(
     "Spacious, serene retreat with 24/7 dedicated solar inverter power, uninterrupted high-speed Wi-Fi, and 24-hour estate gate security."
@@ -1533,7 +1534,7 @@ export default function HostDashboardPage() {
                         <div>
                           <h3 className="font-medium text-[17px] text-[#171717]">{prop.title}</h3>
                           <p className="text-xs text-[#6B6B67] mt-0.5">
-                            {prop.neighborhood}, {prop.city} · {prop.propertyType}
+                            {prop.neighborhood}, {prop.city} · {apartmentTypeLabel(prop.propertyType)}
                           </p>
                           <div className="mt-3 font-semibold text-[15px] text-[#171717]">
                             {formatNaira(prop.pricePerNight)}{" "}
@@ -1561,7 +1562,7 @@ export default function HostDashboardPage() {
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B5D45] text-white text-xs font-semibold hover:bg-[#084936]"
                                 >
                                   <Send size={12} />
-                                  <span>Submit for Review</span>
+                                  <span>Publish Listing</span>
                                 </button>
                               </div>
                             )}
@@ -2410,10 +2411,10 @@ export default function HostDashboardPage() {
                         onChange={(e) => setEditPropertyType(e.target.value)}
                         className="w-full px-4 py-2.5 rounded-xl border border-[#E7E5E0] text-sm focus:outline-none focus:border-[#0B5D45] bg-white"
                       >
-                        <option value="Serviced Apartment">Serviced Apartment</option>
-                        <option value="Private Residence">Private Residence</option>
-                        <option value="Penthouse">Penthouse</option>
-                        <option value="Garden Villa">Garden Villa</option>
+                        {APARTMENT_TYPES.map((t) => (<option key={t.value} value={t.value}>{t.label}</option>))}
+                        
+                        
+                        
                       </select>
                     </div>
                     <div>
@@ -2834,10 +2835,10 @@ export default function HostDashboardPage() {
                       onChange={(e) => setPropertyType(e.target.value)}
                       className="w-full px-4 py-2.5 rounded-xl border border-[#E7E5E0] text-sm focus:outline-none focus:border-[#0B5D45] bg-white"
                     >
-                      <option value="Serviced Apartment">Serviced Apartment</option>
-                      <option value="Private Residence">Private Residence</option>
-                      <option value="Penthouse">Penthouse</option>
-                      <option value="Garden Villa">Garden Villa</option>
+                      {APARTMENT_TYPES.map((t) => (<option key={t.value} value={t.value}>{t.label}</option>))}
+                      
+                      
+                      
                     </select>
                   </div>
                   <div>

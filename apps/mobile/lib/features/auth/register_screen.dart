@@ -202,25 +202,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: !_isHostMode ? Colors.white : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: !_isHostMode
-                            ? [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.05),
-                                  blurRadius: 4,
-                                  offset: const Offset(0, 1),
-                                ),
-                              ]
-                            : null,
-                      ),
-                      child: Text(
-                        'Guest',
-                        style: AppTypography.supporting.copyWith(
-                          fontWeight: !_isHostMode ? FontWeight.w700 : FontWeight.w500,
-                          color: !_isHostMode ? AppColors.charcoal : const Color(0xFF8B8B86),
-                          fontSize: 13,
+                        color: !_isHostMode ? const Color(0xFFEDF5F2) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: !_isHostMode ? const Color(0xFF0B5D45) : Colors.transparent,
                         ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Guest',
+                            style: AppTypography.supporting.copyWith(
+                              fontWeight: !_isHostMode ? FontWeight.w700 : FontWeight.w500,
+                              color: !_isHostMode ? const Color(0xFF0B5D45) : const Color(0xFF6B6B67),
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Book curated stays',
+                            style: AppTypography.caption.copyWith(
+                              fontSize: 12,
+                              color: !_isHostMode ? const Color(0xFF1C3D32) : const Color(0xFF8B8B86),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -233,33 +240,40 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: _isHostMode ? Colors.white : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: _isHostMode
-                            ? [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.05),
-                                  blurRadius: 4,
-                                  offset: const Offset(0, 1),
-                                ),
-                              ]
-                            : null,
+                        color: _isHostMode ? const Color(0xFFEDF5F2) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: _isHostMode ? const Color(0xFF0B5D45) : Colors.transparent,
+                        ),
                       ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.villa_outlined,
-                            size: 15,
-                            color: _isHostMode ? const Color(0xFF0B5D45) : const Color(0xFF8B8B86),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.villa_outlined,
+                                size: 15,
+                                color: _isHostMode ? const Color(0xFF0B5D45) : const Color(0xFF6B6B67),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Host / Partner',
+                                style: AppTypography.supporting.copyWith(
+                                  fontWeight: _isHostMode ? FontWeight.w700 : FontWeight.w500,
+                                  color: _isHostMode ? const Color(0xFF0B5D45) : const Color(0xFF6B6B67),
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 4),
+                          const SizedBox(height: 2),
                           Text(
-                            'Host / Partner',
-                            style: AppTypography.supporting.copyWith(
-                              fontWeight: _isHostMode ? FontWeight.w700 : FontWeight.w500,
-                              color: _isHostMode ? const Color(0xFF0B5D45) : const Color(0xFF8B8B86),
-                              fontSize: 13,
+                            'List & earn payouts',
+                            style: AppTypography.caption.copyWith(
+                              fontSize: 12,
+                              color: _isHostMode ? const Color(0xFF1C3D32) : const Color(0xFF8B8B86),
                             ),
                           ),
                         ],

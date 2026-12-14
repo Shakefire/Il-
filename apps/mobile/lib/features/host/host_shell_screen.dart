@@ -230,7 +230,33 @@ class _HostShellScreenState extends State<HostShellScreen> {
       child: Scaffold(
         backgroundColor: EditorialColors.background,
         extendBody: true,
-        body: IndexedStack(index: _index, children: pages),
+        body: Stack(
+          children: <Widget>[
+            IndexedStack(index: _index, children: pages),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: EditorialLayout.dockClearance(context) + 12,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[
+                        EditorialColors.background.withValues(alpha: 0.0),
+                        EditorialColors.background.withValues(alpha: 0.85),
+                        EditorialColors.background,
+                      ],
+                      stops: const <double>[0.0, 0.55, 1.0],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
         bottomNavigationBar: Padding(
           padding: EdgeInsets.fromLTRB(
             AppSpacing.dockMarginH,

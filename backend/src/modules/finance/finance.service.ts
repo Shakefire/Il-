@@ -1089,8 +1089,8 @@ export class FinanceService {
     const [refundCounts] = await db
       .select({
         total: sql<number>`COUNT(*)::int`,
-        processed: sql<number>`COUNT(CASE WHEN ${schema.refunds.status} = 'PROCESSED' THEN 1 END)::int`,
-        totalRefunded: sql<number>`COALESCE(SUM(CASE WHEN ${schema.refunds.status} = 'PROCESSED' THEN ${schema.refunds.refundableAmount} ELSE 0 END), 0)::int`,
+        processed: sql<number>`COUNT(CASE WHEN ${schema.refunds.status} IN ('PROCESSED', 'SUCCESSFUL') THEN 1 END)::int`,
+        totalRefunded: sql<number>`COALESCE(SUM(CASE WHEN ${schema.refunds.status} IN ('PROCESSED', 'SUCCESSFUL') THEN ${schema.refunds.refundableAmount} ELSE 0 END), 0)::int`,
       })
       .from(schema.refunds);
 
@@ -1109,7 +1109,21 @@ export class FinanceService {
         amount: sql<number>`COALESCE(SUM(CASE WHEN ${schema.refunds.status} IN ('SUCCESSFUL', 'PROCESSED') THEN ${schema.refunds.refundableAmount} ELSE 0 END), 0)::int`,
       })
       .from(schema.refunds);
-    const ledgerRefunds = trialBalance.rows.find((row) => row.code === "5030")?.netBalance || 0;
+    const ledgerCommissionRefunds = trialBalance.rows.find((row) => row.code === "5030")?.netBalance || 0;
+    const [providerRefundRow] = await db
+      .select({
+        amount: sql<number>`COALESCE(SUM(CASE WHEN ${schema.ledgerEntries.entryType} = 'DEBIT' THEN ${schema.ledgerEntries.amount} ELSE 0 END), 0)::int`,
+      })
+      .from(schema.ledgerEntries)
+      .innerJoin(schema.ledgerJournals, eq(schema.ledgerEntries.journalId, schema.ledgerJournals.id))
+      .innerJoin(schema.ledgerAccounts, eq(schema.ledgerEntries.accountId, schema.ledgerAccounts.id))
+      .where(
+        and(
+          eq(schema.ledgerJournals.eventType, "BOOKING_REFUND_PROVIDER"),
+          eq(schema.ledgerAccounts.code, "2010")
+        )
+      );
+    const ledgerRefunds = ledgerCommissionRefunds + Number(providerRefundRow?.amount || 0);
     const refundRowAmount = Number(successfulRefunds?.amount || 0);
     const discrepancies: Array<{ code: string; detail: string; difference: number }> = [];
     if (!trialBalance.totals.isBalanced) {
@@ -1122,7 +1136,7 @@ export class FinanceService {
     if (refundRowAmount !== ledgerRefunds) {
       discrepancies.push({
         code: "REFUND_LEDGER_MISMATCH",
-        detail: "Successful refund rows do not match guest-refund expense account 5030.",
+        detail: "Successful refund rows do not match combined refund ledger entries (2010 + 5030).",
         difference: refundRowAmount - ledgerRefunds,
       });
     }

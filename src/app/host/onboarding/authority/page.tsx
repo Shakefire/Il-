@@ -65,12 +65,31 @@ export default function AuthorityStepPage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Normalize authorityDocType to "utility_bill"
+  const AUTHORITY_DOC_OPTIONS = [
+    { id: "deed_of_ownership", label: "Proof of Ownership (Deed of Assignment / C of O)" },
+    { id: "utility_bill", label: "Recent Utility Bill (Water / Electricity at property address)" },
+    { id: "management_agreement", label: "Signed Management Agreement / Mandate Letter" },
+    { id: "tenancy_agreement", label: "Authorized Sublease / Tenancy Agreement" },
+    { id: "cac_document", label: "CAC Business Registration & Authorization" },
+  ];
+
+  const defaultDocForHostType =
+    data.hostType === "company"
+      ? "cac_document"
+      : data.hostType === "property_manager"
+        ? "management_agreement"
+        : "utility_bill";
+
+  // Initialize authorityDocType from hostType if missing
   useEffect(() => {
-    if (!data.authorityDocType || data.authorityDocType !== "utility_bill") {
-      updateData({ authorityDocType: "utility_bill" });
+    if (!data.authorityDocType) {
+      updateData({ authorityDocType: defaultDocForHostType });
     }
-  }, [data.authorityDocType, updateData]);
+  }, [data.authorityDocType, defaultDocForHostType, updateData]);
+
+  const selectedDocLabel =
+    AUTHORITY_DOC_OPTIONS.find((o) => o.id === (data.authorityDocType || defaultDocForHostType))
+      ?.label || "Property & Authority Document";
 
   // Validation functions
   const validateField = (field: string) => {
@@ -78,7 +97,7 @@ export default function AuthorityStepPage() {
 
     if (field === "authorityDocUrl") {
       if (!data.authorityDocUrl) {
-        newErrors.authorityDocUrl = "Please upload a recent water or electricity bill showing the property's address.";
+        newErrors.authorityDocUrl = "Please upload your supporting property ownership or utility document.";
       } else {
         delete newErrors.authorityDocUrl;
       }
@@ -149,10 +168,10 @@ export default function AuthorityStepPage() {
       try {
         const res = await api.uploadImage(compressedDataUrl, "authority");
         const url = res.url || compressedDataUrl;
-        updateData({ authorityDocUrl: url, authorityDocType: "utility_bill" });
+        updateData({ authorityDocUrl: url, authorityDocType: data.authorityDocType || defaultDocForHostType });
       } catch {
         // Fallback to compressed data URL if remote upload endpoint fails
-        updateData({ authorityDocUrl: compressedDataUrl, authorityDocType: "utility_bill" });
+        updateData({ authorityDocUrl: compressedDataUrl, authorityDocType: data.authorityDocType || defaultDocForHostType });
       }
 
       setTouched((prev) => ({ ...prev, authorityDocUrl: true }));
@@ -320,21 +339,39 @@ export default function AuthorityStepPage() {
 
       <form onSubmit={handleContinue} noValidate className="space-y-8">
         {/* ────────────────────────────────────────────────────────── */}
-        {/* 1. Property Utility Bill Upload                             */}
+        {/* 1. Property Ownership / Authority Document Upload          */}
         {/* ────────────────────────────────────────────────────────── */}
         <div className="space-y-3">
           <div>
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-[#111827]">
-                Property Utility Bill <span className="text-[#065F46]">*</span>
+                Property Authority or Utility Document <span className="text-[#065F46]">*</span>
               </h2>
               <span className="text-[11px] text-[#6B7280]">
                 Max 15MB • PDF, JPG, PNG
               </span>
             </div>
             <p className="text-[13px] text-[#4B5563] mt-1 leading-relaxed">
-              Upload a recent water or electricity bill showing the property&apos;s address.
+              Select the document matching your hosting role and upload a clear copy showing the property&apos;s address.
             </p>
+          </div>
+
+          <div>
+            <label htmlFor="authority-doc-type" className="block text-[12px] font-medium text-[#374151] mb-1.5">
+              Document type
+            </label>
+            <select
+              id="authority-doc-type"
+              value={data.authorityDocType || defaultDocForHostType}
+              onChange={(e) => updateData({ authorityDocType: e.target.value })}
+              className="w-full h-11 px-3.5 rounded-xl border border-[#D1D5DB] bg-white text-[14px] text-[#111827] focus:outline-none focus:border-[#065F46] focus:ring-2 focus:ring-[#065F46]/15"
+            >
+              {AUTHORITY_DOC_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Single Compact Upload Control */}

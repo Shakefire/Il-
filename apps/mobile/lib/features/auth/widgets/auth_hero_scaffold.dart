@@ -160,10 +160,13 @@ class AuthHeroScaffold extends StatelessWidget {
                                           vertical: 10,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: AuthColors.heroOverlay,
+                                          color: const Color(0xCC0D231B),
                                           borderRadius:
                                               BorderRadius.circular(
                                             AppRadius.authOverlay,
+                                          ),
+                                          border: Border.all(
+                                            color: Colors.white.withValues(alpha: 0.14),
                                           ),
                                         ),
                                         child: Column(
@@ -171,32 +174,56 @@ class AuthHeroScaffold extends StatelessWidget {
                                               CrossAxisAlignment.start,
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Padding(
-                                              padding: const EdgeInsets.only(
-                                                bottom: 6,
-                                              ),
-                                              child: ClipRRect(
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                                child: Image.asset(
-                                                  AppAssets.brandLogo,
-                                                  height: 36,
-                                                  width: 36,
-                                                  fit: BoxFit.contain,
-                                                  errorBuilder: (
-                                                    BuildContext context,
-                                                    Object error,
-                                                    StackTrace? stackTrace,
-                                                  ) {
-                                                    return Text(
-                                                      AppStrings.brandName,
-                                                      style: AppTypography
-                                                          .Auth.overlayHeading,
-                                                    );
-                                                  },
+                                            Row(
+                                              children: [
+                                                ClipRRect(
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                  child: Image.asset(
+                                                    AppAssets.brandLogo,
+                                                    height: 36,
+                                                    width: 36,
+                                                    fit: BoxFit.contain,
+                                                    errorBuilder: (
+                                                      BuildContext context,
+                                                      Object error,
+                                                      StackTrace? stackTrace,
+                                                    ) {
+                                                      return Text(
+                                                        AppStrings.brandName,
+                                                        style: AppTypography
+                                                            .Auth.overlayHeading,
+                                                      );
+                                                    },
+                                                  ),
                                                 ),
-                                              ),
+                                                const SizedBox(width: 10),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 4,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.white.withValues(alpha: 0.14),
+                                                    borderRadius: BorderRadius.circular(999),
+                                                    border: Border.all(
+                                                      color: Colors.white.withValues(alpha: 0.22),
+                                                    ),
+                                                  ),
+                                                  child: const Text(
+                                                    'Stay. Relax. Belong.',
+                                                    style: TextStyle(
+                                                      fontFamily: 'Plus Jakarta Sans',
+                                                      fontSize: 12,
+                                                      fontWeight: FontWeight.w600,
+                                                      color: Colors.white,
+                                                      letterSpacing: 0.2,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
                                             ),
+                                            const SizedBox(height: 10),
                                             Text(
                                               AppStrings.authGreeting,
                                               style: AppTypography

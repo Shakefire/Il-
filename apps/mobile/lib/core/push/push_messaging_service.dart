@@ -308,16 +308,18 @@ class PushMessagingService {
       // Notify inbox store to refresh unread badge and notification center
       _onForegroundInboxHint?.call();
 
-      // Display non-intrusive in-app banner with actionable tap
+      // Display non-intrusive in-app banner with actionable tap (clears bottom dock)
       final ScaffoldMessengerState? messenger = _scaffoldMessengerKey?.currentState;
       if (messenger != null) {
         messenger.hideCurrentSnackBar();
         messenger.showSnackBar(
           SnackBar(
+            backgroundColor: const Color(0xFF0B5D45),
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 92),
             content: Row(
               children: <Widget>[
-                const Icon(Icons.notifications_active_rounded, color: Colors.white, size: 20),
-                const SizedBox(width: 10),
+                const Icon(Icons.notifications_active_rounded, color: Colors.white, size: 22),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -325,14 +327,21 @@ class PushMessagingService {
                     children: <Widget>[
                       Text(
                         title,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: Colors.white,
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       if (body.isNotEmpty)
                         Text(
                           body,
-                          style: const TextStyle(fontSize: 12),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFFE6F4EF),
+                          ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -350,7 +359,7 @@ class PushMessagingService {
                 : null,
             behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 6),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
         );
       }

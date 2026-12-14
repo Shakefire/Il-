@@ -152,7 +152,7 @@ export async function sendFcmPush(params: {
                 notificationCount: 1,
                 // Missing intent-filter for this action caused tap-to-dismiss without launch.
                 clickAction: "FLUTTER_NOTIFICATION_CLICK",
-                tag: category,
+                tag: `${category}:${params.data?.bookingId || params.data?.entityId || Date.now()}`,
               },
             },
             apns: {

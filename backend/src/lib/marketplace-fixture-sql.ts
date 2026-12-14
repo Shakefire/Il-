@@ -9,6 +9,10 @@ export function excludeMarketplaceFixtureHosts(): SQL {
     OR (
       ${schema.users.email} NOT ILIKE ${"%" + MARKETPLACE_FIXTURE_EMAIL_DOMAIN}
       AND ${schema.users.email} NOT ILIKE ${"%@ile.test"}
+      AND ${schema.users.email} NOT ILIKE ${"%@example.test"}
+      AND ${schema.users.email} NOT ILIKE ${"%@example.ng"}
+      AND ${schema.users.email} NOT ILIKE ${"%@ile-test.ng"}
+      AND ${schema.users.email} NOT ILIKE ${"%@test.ilestays.ng"}
     )
   )`
 }

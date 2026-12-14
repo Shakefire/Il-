@@ -312,28 +312,38 @@ function SignupForm() {
         {errorMessage && <FormAlert type="error" message={errorMessage} />}
 
         <form onSubmit={handleRegisterSubmit} className="space-y-4" noValidate>
-          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F3F4F6] border border-[#E5E7EB]">
+          <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => setAccountType("guest")}
-              className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                 accountType === "guest"
-                  ? "bg-white text-[#111827] shadow-sm"
-                  : "text-[#6B7280] hover:text-[#111827]"
+                  ? "bg-[#EDF5F2] border-[#0B5D45] ring-1 ring-[#0B5D45]/20"
+                  : "bg-white border-[#E5E7EB] hover:border-[#D1D5DB]"
               }`}
             >
-              Guest account
+              <span className={`block text-[13px] font-semibold ${accountType === "guest" ? "text-[#0B5D45]" : "text-[#111827]"}`}>
+                Guest account
+              </span>
+              <span className="block text-[11.5px] text-[#4B5563] mt-0.5 leading-snug">
+                Book curated stays &amp; manage trips
+              </span>
             </button>
             <button
               type="button"
               onClick={() => setAccountType("host")}
-              className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                 accountType === "host"
-                  ? "bg-white text-[#111827] shadow-sm"
-                  : "text-[#6B7280] hover:text-[#111827]"
+                  ? "bg-[#EDF5F2] border-[#0B5D45] ring-1 ring-[#0B5D45]/20"
+                  : "bg-white border-[#E5E7EB] hover:border-[#D1D5DB]"
               }`}
             >
-              Host partner
+              <span className={`block text-[13px] font-semibold ${accountType === "host" ? "text-[#0B5D45]" : "text-[#111827]"}`}>
+                Host partner
+              </span>
+              <span className="block text-[11.5px] text-[#4B5563] mt-0.5 leading-snug">
+                List apartments &amp; track payouts
+              </span>
             </button>
           </div>
 
@@ -342,7 +352,7 @@ function SignupForm() {
             <AuthInput
               label="First Name"
               type="text"
-              placeholder="e.g. Aliko"
+              placeholder="e.g. Chidi"
               value={firstName}
               onChange={(e) => {
                 setFirstName(e.target.value);
@@ -357,7 +367,7 @@ function SignupForm() {
             <AuthInput
               label="Last Name"
               type="text"
-              placeholder="e.g. Mohammed"
+              placeholder="e.g. Okafor"
               value={lastName}
               onChange={(e) => {
                 setLastName(e.target.value);

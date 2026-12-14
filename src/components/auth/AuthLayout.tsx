@@ -58,17 +58,30 @@ export default function AuthLayout({
               {children}
             </div>
 
-            {/* Right 55%: Immersive Rounded Gallery Exhibition Placeholder Card */}
+            {/* Right 55%: Immersive Rounded Gallery Exhibition Showcase Card */}
             <div className="hidden lg:block lg:col-span-7">
-              <div className="relative w-full aspect-[16/12] xl:aspect-[16/11] rounded-[14px] overflow-hidden bg-[#F7F7F5] shadow-ile-xs border border-border group">
+              <div className="relative w-full aspect-[16/12] xl:aspect-[16/11] rounded-[18px] overflow-hidden bg-[#171717] shadow-ile-md border border-border group">
                 <Image
                   src={imageSrc}
                   alt={imageAlt}
                   fill
                   priority
                   sizes="(max-width: 1024px) 100vw, 55vw"
-                  className="object-cover object-center group-hover:scale-[1.01] transition-transform duration-700 ease-out"
+                  className="object-cover object-center group-hover:scale-[1.02] transition-transform duration-700 ease-out"
                 />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none" />
+                <div className="absolute inset-x-0 bottom-0 p-8 xl:p-10 text-white">
+                  <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/95 mb-3">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37]" />
+                    Your Home Away From Home
+                  </span>
+                  <h2 className="font-display text-2xl xl:text-[28px] font-normal leading-snug text-white max-w-md">
+                    Carefully selected apartments in Abuja and Lagos.
+                  </h2>
+                  <p className="mt-2 text-sm text-white/85 font-normal">
+                    Stay. Relax. Belong.
+                  </p>
+                </div>
               </div>
             </div>
           </div>

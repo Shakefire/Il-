@@ -717,6 +717,40 @@ export const adminService = {
       ipAddress: ipAddress || null,
     });
 
+    // Materialize Stage 5 onboarding property draft into a real DRAFT property if none exists yet
+    if (updatedProfile?.propertyDraftData) {
+      try {
+        const draftRaw =
+          typeof updatedProfile.propertyDraftData === "string"
+            ? JSON.parse(updatedProfile.propertyDraftData)
+            : updatedProfile.propertyDraftData;
+        if (draftRaw && typeof draftRaw === "object" && (draftRaw.title || draftRaw.propertyTitle)) {
+          const existingProps = await db
+            .select({ id: schema.properties.id })
+            .from(schema.properties)
+            .where(eq(schema.properties.hostId, hostId))
+            .limit(1);
+          if (existingProps.length === 0) {
+            const { hostsService } = await import("../hosts/hosts.service");
+            await hostsService.createProperty(hostId, {
+              title: draftRaw.title || draftRaw.propertyTitle,
+              propertyType: draftRaw.propertyType,
+              city: draftRaw.city || updatedProfile.operatingCity || "Abuja",
+              neighborhood: draftRaw.neighborhood || "",
+              state: (draftRaw.city || updatedProfile.operatingCity) === "Lagos" ? "Lagos State" : "FCT",
+              bedrooms: Number(draftRaw.bedrooms) || 1,
+              bathrooms: Number(draftRaw.bathrooms) || 1,
+              hostBasePrice: Number(draftRaw.nightlyRate || draftRaw.pricePerNight) || 45000,
+              powerType: draftRaw.powerType || "Solar + Inverter with Generator Backup",
+              exactAddress: updatedProfile.residentialAddress || "",
+            });
+          }
+        }
+      } catch (draftErr) {
+        console.warn("[Admin] Optional Stage 5 property draft materialization skipped:", draftErr);
+      }
+    }
+
     // Send congratulatory approval across in-app, email, and push
     Promise.all([
       import("../notifications/notifications.service"),

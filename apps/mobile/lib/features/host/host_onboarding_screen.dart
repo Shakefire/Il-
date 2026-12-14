@@ -12,6 +12,7 @@ import '../../app/app_typography.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/ile_api.dart';
 import '../../core/constants/app_routes.dart';
+import '../../core/models/apartment_types.dart';
 import '../../core/models/location_normalizer.dart';
 import '../../core/models/location_result.dart';
 import '../../core/state/session_store.dart';
@@ -1731,15 +1732,20 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
         const SizedBox(height: AppSpacing.md),
 
         DropdownButtonFormField<String>(
-          initialValue: _stage5PropertyTypes.contains(_propertyType)
-              ? _propertyType
-              : 'Apartment',
+          initialValue: resolveApartmentTypeCode(_propertyType),
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Property Type *'),
-          items: _stage5PropertyTypes
-              .map((String t) => DropdownMenuItem<String>(value: t, child: Text(t)))
+          items: kApartmentTypes
+              .map(
+                (ApartmentTypeMeta t) => DropdownMenuItem<String>(
+                  value: t.code,
+                  child: Text(t.label, overflow: TextOverflow.ellipsis),
+                ),
+              )
               .toList(),
-          onChanged: (String? val) => setState(() => _propertyType = val ?? 'Apartment'),
+          onChanged: (String? val) => setState(
+            () => _propertyType = val ?? 'STANDARD_FLAT',
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
 

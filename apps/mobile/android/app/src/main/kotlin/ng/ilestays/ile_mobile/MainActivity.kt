@@ -53,11 +53,11 @@ class MainActivity : FlutterActivity() {
             }
         )
 
-        createDefaultChannel(manager, "ile_payment", "Ilé Payments", "Payment, refund, and payout updates")
-        createDefaultChannel(manager, "ile_messages", "Ilé Messages", "Support and messaging alerts")
-        createDefaultChannel(manager, "ile_reminders", "Ilé Reminders", "Check-in, check-out, and deadline reminders")
-        createDefaultChannel(manager, "ile_promotions", "Ilé Promotions", "Optional offers and announcements")
-        createDefaultChannel(manager, "ile_general", "Ilé General", "Account and general updates")
+        createDefaultChannel(manager, "ile_payment", "Ilé Payments", "Payment, refund, and payout updates", NotificationManager.IMPORTANCE_HIGH)
+        createDefaultChannel(manager, "ile_messages", "Ilé Messages", "Support and messaging alerts", NotificationManager.IMPORTANCE_HIGH)
+        createDefaultChannel(manager, "ile_reminders", "Ilé Reminders", "Check-in, check-out, and deadline reminders", NotificationManager.IMPORTANCE_DEFAULT)
+        createDefaultChannel(manager, "ile_promotions", "Ilé Promotions", "Optional offers and announcements", NotificationManager.IMPORTANCE_DEFAULT)
+        createDefaultChannel(manager, "ile_general", "Ilé General", "Account and general updates", NotificationManager.IMPORTANCE_DEFAULT)
     }
 
     private fun createDefaultChannel(
@@ -65,10 +65,11 @@ class MainActivity : FlutterActivity() {
         id: String,
         name: String,
         descriptionText: String,
+        importance: Int = NotificationManager.IMPORTANCE_DEFAULT,
     ) {
         if (manager.getNotificationChannel(id) != null) return
         manager.createNotificationChannel(
-            NotificationChannel(id, name, NotificationManager.IMPORTANCE_DEFAULT).apply {
+            NotificationChannel(id, name, importance).apply {
                 description = descriptionText
                 enableVibration(true)
                 setShowBadge(true)

@@ -19,6 +19,10 @@ export function isMarketplaceFixtureHostEmail(
   const lower = email.trim().toLowerCase()
   return (
     lower.endsWith(MARKETPLACE_FIXTURE_EMAIL_DOMAIN) ||
-    lower.endsWith("@ile.test")
+    lower.endsWith("@ile.test") ||
+    lower.endsWith("@example.test") ||
+    lower.endsWith("@example.ng") ||
+    lower.endsWith("@ile-test.ng") ||
+    lower.endsWith("@test.ilestays.ng")
   )
 }

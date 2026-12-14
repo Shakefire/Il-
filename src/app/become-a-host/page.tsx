@@ -97,10 +97,8 @@ export default function BecomeAHostPage() {
     "Gated Estate Security",
   ]);
 
-  // Photos
-  const [images, setImages] = useState<string[]>([
-    "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80",
-  ]);
+  // Photos (require genuine property photography rather than pre-filled stock images)
+  const [images, setImages] = useState<string[]>([]);
   const [uploadingImage, setUploadingImage] = useState(false);
 
   // Pricing & Infrastructure
