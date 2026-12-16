@@ -139,6 +139,8 @@ class SessionStore extends ChangeNotifier {
     required String email,
     required String password,
     String? phone,
+    bool acceptedTerms = false,
+    List<Map<String, String>>? acceptedPolicies,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -151,6 +153,8 @@ class SessionStore extends ChangeNotifier {
         email: email.trim().toLowerCase(),
         password: password,
         phone: phone?.trim(),
+        acceptedTerms: acceptedTerms,
+        acceptedPolicies: acceptedPolicies,
       );
       _isSubmitting = false;
       notifyListeners();
@@ -177,6 +181,8 @@ class SessionStore extends ChangeNotifier {
     String? hostType,
     String? companyName,
     String? operatingCity,
+    bool acceptedTerms = false,
+    List<Map<String, String>>? acceptedPolicies,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -192,6 +198,8 @@ class SessionStore extends ChangeNotifier {
         hostType: hostType,
         companyName: companyName?.trim(),
         operatingCity: operatingCity,
+        acceptedTerms: acceptedTerms,
+        acceptedPolicies: acceptedPolicies,
       );
       _isSubmitting = false;
       notifyListeners();

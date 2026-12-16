@@ -426,14 +426,35 @@ GoRouter createAppRouter({SessionStore? sessionStore}) {
         path: AppRoutes.terms,
         name: 'terms',
         builder: (BuildContext context, GoRouterState state) {
-          return LegalScreen.terms;
+          return const LegalScreen(policyId: 'terms');
         },
       ),
       GoRoute(
         path: AppRoutes.privacy,
         name: 'privacy',
         builder: (BuildContext context, GoRouterState state) {
-          return LegalScreen.privacy;
+          return const LegalScreen(policyId: 'privacy');
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.hostPolicy,
+        name: 'hostPolicy',
+        builder: (BuildContext context, GoRouterState state) {
+          return const LegalScreen(policyId: 'host-policy');
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.guestPolicy,
+        name: 'guestPolicy',
+        builder: (BuildContext context, GoRouterState state) {
+          return const LegalScreen(policyId: 'guest-policy');
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.refundPolicy,
+        name: 'refundPolicy',
+        builder: (BuildContext context, GoRouterState state) {
+          return const LegalScreen(policyId: 'refund-policy');
         },
       ),
       GoRoute(

@@ -54,6 +54,8 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
   String? _payMessage;
   IleBooking? _booking;
   String? _accessToken;
+  Map<String, dynamic>? _stayDetails;
+  bool _loadingStayDetails = false;
   Timer? _pollTimer;
   Timer? _tickTimer;
   final ValueNotifier<DateTime> _clockNotifier =
@@ -188,6 +190,11 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
       });
       _previousStatus = booking.status;
       _restartTimersForStatus(booking);
+      if ((booking.isConfirmed || booking.status == 'COMPLETED') &&
+          _stayDetails == null &&
+          !_loadingStayDetails) {
+        _loadStayDetails(booking);
+      }
       final bool justAccepted = previous == 'PENDING_HOST' &&
           booking.status == 'PAYMENT_PENDING';
       if (justAccepted && !_autoPayTriggered && !_paying) {
@@ -332,16 +339,36 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
     await _load(silent: true);
   }
 
+  Future<void> _loadStayDetails(IleBooking booking) async {
+    if (_loadingStayDetails) return;
+    _loadingStayDetails = true;
+    try {
+      final Map<String, dynamic> stay = await context.read<IleApi>().getStayDetails(
+            booking.id,
+            accessToken: _accessToken ?? booking.accessToken,
+          );
+      if (!mounted) return;
+      setState(() => _stayDetails = stay);
+    } catch (_) {
+      // Non-fatal; guest can still tap Stay details manually to retry.
+    } finally {
+      _loadingStayDetails = false;
+    }
+  }
+
   Future<void> _openStayDetails() async {
     final IleBooking? booking = _booking;
     if (booking == null) return;
     try {
-      final Map<String, dynamic> stay =
+      final Map<String, dynamic> stay = _stayDetails ??
           await context.read<IleApi>().getStayDetails(
                 booking.id,
                 accessToken: _accessToken ?? booking.accessToken,
               );
       if (!mounted) return;
+      if (_stayDetails == null) {
+        setState(() => _stayDetails = stay);
+      }
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -356,8 +383,22 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
               stay['checkOut'] is Map ? Map<String, dynamic>.from(stay['checkOut'] as Map) : null;
           final String propName = stay['propertyName']?.toString() ?? 'Stay details';
           final String ref = stay['reference']?.toString() ?? booking.reference ?? '';
-          final String locationStr = [stay['neighborhood'], stay['city']]
-              .where((Object? v) => v != null && v.toString().isNotEmpty)
+          final String? exactAddress =
+              (stay['exactAddress'] ?? stay['streetAddress'])?.toString().trim();
+          final String? unitNumber = stay['unitNumber']?.toString().trim();
+          final String? paymentRef = stay['paymentReference']?.toString().trim();
+          final String fullStreet = (exactAddress != null && exactAddress.isNotEmpty)
+              ? (unitNumber != null && unitNumber.isNotEmpty
+                  ? '$exactAddress, Unit $unitNumber'
+                  : exactAddress)
+              : '';
+          final String locationStr = [
+            stay['neighborhood'],
+            stay['city'],
+            stay['state'],
+          ]
+              .where((Object? v) => v != null && v.toString().trim().isNotEmpty)
+              .map((Object? v) => v.toString().trim())
               .join(', ');
           final String? arrivalNotes = stay['arrivalNotes']?.toString();
 
@@ -407,8 +448,49 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
                     propName,
                     style: AppTypography.screenTitle.copyWith(fontSize: 20),
                   ),
+                  if (fullStreet.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.emeraldLight,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppColors.emerald.withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'EXACT STREET ADDRESS',
+                            style: AppTypography.caption.copyWith(
+                              color: AppColors.emerald,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            fullStreet,
+                            style: AppTypography.cardTitle.copyWith(fontSize: 15),
+                          ),
+                          if (paymentRef != null && paymentRef.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'Payment ref: $paymentRef',
+                              style: AppTypography.caption.copyWith(
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
                   if (locationStr.isNotEmpty) ...[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         const Icon(Icons.location_on_outlined, size: 16, color: AppColors.textMuted),
@@ -540,7 +622,7 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Full arrival guide and host contact have also been delivered to your email.',
+                            'Your confirmed street address, check-in timing, and arrival instructions stay available anytime in My Trips.',
                             style: AppTypography.caption.copyWith(
                               color: AppColors.emerald,
                               fontSize: 12,
@@ -906,8 +988,7 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
               updated.guestCheckInConfirmedAt ?? DateTime.now().toUtc(),
           canConfirmCheckInFlag: false,
         );
-        _payMessage =
-            'Check-in confirmed. Host earnings release after hold rules are met.';
+        _payMessage = 'Check-in confirmed. Enjoy your stay.';
       });
       await _load(silent: true);
     } on ApiException catch (err) {
@@ -1142,10 +1223,47 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
               _MetaRow(label: 'Stay', value: booking.propertyTitle!),
             if (booking.reference != null)
               _MetaRow(label: 'Reference', value: booking.reference!),
+            if (_stayDetails != null &&
+                (booking.isConfirmed || booking.status == 'COMPLETED')) ...[
+              Builder(
+                builder: (BuildContext context) {
+                  final Map<String, dynamic> stay = _stayDetails!;
+                  final String? exactAddr =
+                      (stay['exactAddress'] ?? stay['streetAddress'])?.toString().trim();
+                  final String? unit = stay['unitNumber']?.toString().trim();
+                  final String fullStreet = (exactAddr != null && exactAddr.isNotEmpty)
+                      ? (unit != null && unit.isNotEmpty ? '$exactAddr, Unit $unit' : exactAddr)
+                      : '';
+                  final String area = [
+                    stay['neighborhood'],
+                    stay['city'],
+                    stay['state'],
+                  ]
+                      .where((Object? v) => v != null && v.toString().trim().isNotEmpty)
+                      .map((Object? v) => v.toString().trim())
+                      .join(', ');
+                  final String? payRef = stay['paymentReference']?.toString().trim();
+                  final String? notes = stay['arrivalNotes']?.toString().trim();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (fullStreet.isNotEmpty)
+                        _MetaRow(label: 'Street address', value: fullStreet),
+                      if (area.isNotEmpty)
+                        _MetaRow(label: 'Area', value: area),
+                      if (payRef != null && payRef.isNotEmpty)
+                        _MetaRow(label: 'Payment ref', value: payRef),
+                      if (notes != null && notes.isNotEmpty)
+                        _MetaRow(label: 'Arrival guide', value: notes),
+                    ],
+                  );
+                },
+              ),
+            ],
             if (booking.status == 'PENDING_HOST')
               ValueListenableBuilder<DateTime>(
                 valueListenable: _clockNotifier,
-                builder: (BuildContext context, DateTime _, Widget? __) {
+                builder: (BuildContext context, DateTime _, Widget? _) {
                   return _MetaRow(
                     label: 'Host reply window',
                     value: _formatRemaining(booking.hostResponseRemaining),
@@ -1172,7 +1290,7 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
               ),
               ValueListenableBuilder<DateTime>(
                 valueListenable: _clockNotifier,
-                builder: (BuildContext context, DateTime _, Widget? __) {
+                builder: (BuildContext context, DateTime _, Widget? _) {
                   return _MetaRow(
                     label: 'Time left to pay',
                     value: _formatRemaining(booking.paymentRemaining),
@@ -1251,6 +1369,24 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
                 ),
               ),
             ],
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: AppSpacing.sm,
+              children: <Widget>[
+                TextButton(
+                  onPressed: () => context.push(AppRoutes.guestPolicy),
+                  child: const Text('Guest Policy'),
+                ),
+                TextButton(
+                  onPressed: () => context.push(AppRoutes.refundPolicy),
+                  child: const Text('Refund Policy'),
+                ),
+                TextButton(
+                  onPressed: () => context.push(AppRoutes.terms),
+                  child: const Text('Terms'),
+                ),
+              ],
+            ),
             if (booking.isConfirmed || booking.status == 'COMPLETED') ...[
               const SizedBox(height: 8),
               IleButton(

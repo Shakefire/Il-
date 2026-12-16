@@ -28,7 +28,7 @@ import StepMotion from "@/components/onboarding/StepMotion";
 import { formatNaira } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { getAuthHeaders, classifyAuthError } from "@/lib/auth-headers";
-import { APARTMENT_TYPES, apartmentTypeDescription } from "@/lib/apartment-types";
+import { APARTMENT_TYPES, apartmentTypeDescription, apartmentTypeLabel } from "@/lib/apartment-types";
 import { formatStructuredAddress, looksLikeCoordinates } from "@/lib/location-normalizer";
 
 const PROPERTY_TYPE_OPTIONS = APARTMENT_TYPES;
@@ -1253,7 +1253,7 @@ export default function BecomeAHostPage() {
                   <span className="text-xs uppercase font-semibold text-[#8B8B86]">Title &amp; Type</span>
                   <p className="text-base font-bold text-[#171717]">{title || "Untitled Property"}</p>
                   <p className="text-xs text-[#6B6B67]">
-                    {propertyType} · {spaceType} · {maxGuests} guests
+                    {apartmentTypeLabel(propertyType)} · {spaceType} · {maxGuests} guests
                   </p>
                 </div>
 
@@ -1290,7 +1290,15 @@ export default function BecomeAHostPage() {
               <div className="p-4 rounded-xl bg-[#EDF3F0] text-xs text-[#0B5D45] flex items-start gap-2.5">
                 <CheckCircle2 size={18} className="shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
-                  As a verified host partner, submitting this listing publishes it directly to <strong>PUBLISHED</strong> and makes it live in search results immediately without routine admin review.
+                  As a verified host partner, submitting this listing publishes it directly to <strong>PUBLISHED</strong> and makes it live in search results immediately without routine admin review. Ensure your listing complies with the{" "}
+                  <Link href="/legal/host-policy" className="underline underline-offset-2 font-semibold">
+                    Host Policy
+                  </Link>{" "}
+                  and{" "}
+                  <Link href="/legal/terms" className="underline underline-offset-2 font-semibold">
+                    Terms of Service
+                  </Link>
+                  .
                 </p>
               </div>
             </div>

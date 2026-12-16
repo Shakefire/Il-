@@ -225,6 +225,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           label: 'Privacy',
                           onTap: () => context.push(AppRoutes.privacy),
                         ),
+                        _ProfileTile(
+                          icon: Icons.people_outline_rounded,
+                          label: 'Guest Policy',
+                          onTap: () => context.push(AppRoutes.guestPolicy),
+                        ),
+                        _ProfileTile(
+                          icon: Icons.home_work_outlined,
+                          label: 'Host Policy',
+                          onTap: () => context.push(AppRoutes.hostPolicy),
+                        ),
+                        _ProfileTile(
+                          icon: Icons.currency_exchange_rounded,
+                          label: 'Refund Policy',
+                          onTap: () => context.push(AppRoutes.refundPolicy),
+                        ),
                         const SizedBox(height: AppSpacing.lg),
                         _ProfileTile(
                           icon: Icons.logout_rounded,

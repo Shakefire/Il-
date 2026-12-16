@@ -39,6 +39,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   final TapGestureRecognizer _termsRecognizer = TapGestureRecognizer();
   final TapGestureRecognizer _privacyRecognizer = TapGestureRecognizer();
+  final TapGestureRecognizer _hostPolicyRecognizer = TapGestureRecognizer();
   String? _nameError;
   String? _emailError;
   String? _passwordError;
@@ -55,6 +56,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _privacyRecognizer.onTap = () {
       context.push(AppRoutes.privacy);
     };
+    _hostPolicyRecognizer.onTap = () {
+      context.push(AppRoutes.hostPolicy);
+    };
   }
 
   @override
@@ -66,6 +70,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _companyController.dispose();
     _termsRecognizer.dispose();
     _privacyRecognizer.dispose();
+    _hostPolicyRecognizer.dispose();
     super.dispose();
   }
 
@@ -118,6 +123,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
           hostType: _hostType,
           companyName: _companyController.text.trim().isEmpty ? null : _companyController.text.trim(),
           operatingCity: _operatingCity,
+          acceptedTerms: true,
+          acceptedPolicies: const <Map<String, String>>[
+            <String, String>{'policyId': 'terms'},
+            <String, String>{'policyId': 'privacy'},
+            <String, String>{'policyId': 'host-policy'},
+          ],
         );
       } else {
         await session.registerGuest(
@@ -126,6 +137,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
           email: email,
           password: _passwordController.text,
           phone: _phoneController.text.trim().isEmpty ? null : _phoneController.text.trim(),
+          acceptedTerms: true,
+          acceptedPolicies: const <Map<String, String>>[
+            <String, String>{'policyId': 'terms'},
+            <String, String>{'policyId': 'privacy'},
+            <String, String>{'policyId': 'guest-policy'},
+          ],
         );
       }
 
@@ -498,6 +515,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         style: AppTypography.Auth.termsLink,
                         recognizer: _privacyRecognizer,
                       ),
+                      if (_isHostMode)
+                        TextSpan(
+                          text: ' and the Host Policy',
+                          style: AppTypography.Auth.termsLink,
+                          recognizer: _hostPolicyRecognizer,
+                        ),
                       const TextSpan(
                         text: AppStrings.termsAgreementSuffix,
                       ),

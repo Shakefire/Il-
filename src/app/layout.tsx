@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import LegalReacceptanceBanner from "@/components/legal/LegalReacceptanceBanner";
 import WebPushRegistrar from "@/components/WebPushRegistrar";
+import WebNotificationMonitor from "@/components/WebNotificationMonitor";
 import { AuthProvider } from "@/context/AuthContext";
 import "./globals.css";
 
@@ -87,9 +89,11 @@ export default function RootLayout({
       <body className="min-h-screen flex flex-col bg-[#FAFAF8] text-[#171717] antialiased selection:bg-[#EDF3F0] selection:text-[#24483A]">
         <AuthProvider>
           <Navbar />
+          <LegalReacceptanceBanner />
           <main className="flex-1">{children}</main>
           <Footer />
           <WebPushRegistrar />
+          <WebNotificationMonitor />
         </AuthProvider>
         <script
           type="application/ld+json"

@@ -1067,7 +1067,25 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
           },
         ),
         const SizedBox(height: AppSpacing.xl),
-
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          children: <Widget>[
+            TextButton(
+              onPressed: () => context.push(AppRoutes.hostPolicy),
+              child: const Text('Host Policy'),
+            ),
+            TextButton(
+              onPressed: () => context.push(AppRoutes.terms),
+              child: const Text('Terms'),
+            ),
+            TextButton(
+              onPressed: () => context.push(AppRoutes.privacy),
+              child: const Text('Privacy'),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
         IleButton(
           label: _saving ? 'Saving...' : 'Save & Proceed to Profile →',
           onPressed: _saving ? null : () => _saveStage(1),
@@ -1561,7 +1579,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
         const SizedBox(height: AppSpacing.md),
 
         DropdownButtonFormField<String>(
-          value: _banks.any((Map<String, dynamic> b) => b['code']?.toString() == _bankCode)
+          initialValue: _banks.any((Map<String, dynamic> b) => b['code']?.toString() == _bankCode)
               ? _bankCode
               : null,
           isExpanded: true,
@@ -1603,7 +1621,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
           ],
           maxLength: 10,
           decoration: InputDecoration(
-            labelText: '10-Digit NUBAN Account Number *',
+            labelText: '10-Digit Account Number *',
             hintText: '0123456789',
             counterText: '',
             errorText: _fieldErrors['bankAccount'],

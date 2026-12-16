@@ -158,7 +158,7 @@ export default function ReviewStepPage() {
     }
 
     try {
-      await submitApplication();
+      await submitApplication({ acceptedHostPolicy: agreedToTerms });
       router.push("/host/onboarding/status");
     } catch (err: any) {
       setError(
@@ -942,7 +942,7 @@ export default function ReviewStepPage() {
 
                         <div className="pt-2">
                           <span className="text-[11px] text-[#6B7280] block leading-relaxed">
-                            Earnings are credited automatically to this account within 24 hours of guest arrival.
+                            Earnings credit directly to your Available balance as soon as a guest payment is verified.
                           </span>
                         </div>
                       </div>
@@ -991,7 +991,31 @@ export default function ReviewStepPage() {
               <span className="font-semibold block mb-0.5 text-[#111827]">
                 Host declaration
               </span>
-              I confirm that the details and documents I have provided are genuine and accurate. I agree to Ilé&apos;s host standards and terms.
+              I confirm that the details and documents I have provided are genuine and accurate, and I accept Ilé&apos;s{" "}
+              <Link
+                href="/legal/host-policy"
+                onClick={(e) => e.stopPropagation()}
+                className="font-semibold text-[#065F46] underline underline-offset-2"
+              >
+                Host Policy
+              </Link>{" "}
+              and{" "}
+              <Link
+                href="/legal/terms"
+                onClick={(e) => e.stopPropagation()}
+                className="font-semibold text-[#065F46] underline underline-offset-2"
+              >
+                Terms of Service
+              </Link>
+              . Personal verification records are processed in accordance with the{" "}
+              <Link
+                href="/legal/privacy"
+                onClick={(e) => e.stopPropagation()}
+                className="underline underline-offset-2"
+              >
+                Privacy Policy
+              </Link>
+              .
             </div>
           </label>
 

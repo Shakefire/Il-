@@ -11,3 +11,4 @@ export * from "./newsletter";
 export * from "./notifications";
 export * from "./platform";
 export * from "./promotions";
+export * from "./legal";

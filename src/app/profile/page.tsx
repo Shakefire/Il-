@@ -367,6 +367,42 @@ export default function ProfilePage() {
             </p>
           )}
         </section>
+
+        <section className="ile-panel p-6 sm:p-8 space-y-4" aria-label="Legal and policies">
+          <div className="border-b border-border-subtle pb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold text-primary">Legal &amp; policies</h2>
+              <p className="text-sm text-primary-secondary mt-0.5">
+                Review the agreements and rules governing stays, payments, privacy, and hosting.
+              </p>
+            </div>
+            <Link
+              href="/legal"
+              className="text-sm font-medium text-[#0B5D45] hover:underline shrink-0"
+            >
+              All Policies
+            </Link>
+          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            <Link href="/legal/terms" className="text-primary hover:text-[#0B5D45] underline underline-offset-2">
+              Terms of Service
+            </Link>
+            <Link href="/legal/privacy" className="text-primary hover:text-[#0B5D45] underline underline-offset-2">
+              Privacy Policy
+            </Link>
+            <Link href="/legal/guest-policy" className="text-primary hover:text-[#0B5D45] underline underline-offset-2">
+              Guest Policy
+            </Link>
+            <Link href="/legal/refund-policy" className="text-primary hover:text-[#0B5D45] underline underline-offset-2">
+              Refund Policy
+            </Link>
+            {isHost && (
+              <Link href="/legal/host-policy" className="text-primary hover:text-[#0B5D45] underline underline-offset-2">
+                Host Policy
+              </Link>
+            )}
+          </div>
+        </section>
       </div>
     </div>
   )

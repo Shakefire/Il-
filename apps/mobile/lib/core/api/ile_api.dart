@@ -5,6 +5,7 @@ import '../models/booking.dart';
 import '../models/location_result.dart';
 import '../models/property.dart';
 import '../models/search_response.dart';
+import '../../features/profile/legal_models.dart';
 import 'api_client.dart';
 
 /// Marketplace API surface — mirrors web `src/lib/api.ts` guest endpoints.
@@ -12,6 +13,65 @@ class IleApi {
   IleApi(this._client);
 
   final ApiClient _client;
+
+  Future<LegalPolicyBundle> listLegalPolicies() async {
+    final dynamic body = await _client.get('/api/legal/policies');
+    if (body is! Map) {
+      throw ApiException(
+        message: 'The legal policy directory is unavailable.',
+        statusCode: 500,
+      );
+    }
+    return LegalPolicyBundle.fromJson(Map<String, dynamic>.from(body));
+  }
+
+  Future<LegalDocument> getLegalPolicy(String slug) async {
+    final dynamic body = await _client.get('/api/legal/policies/$slug');
+    if (body is! Map || body['policy'] is! Map) {
+      throw ApiException(
+        message: 'The requested legal policy is unavailable.',
+        statusCode: 404,
+      );
+    }
+    return LegalDocument.fromJson(
+      Map<String, dynamic>.from(body['policy'] as Map),
+    );
+  }
+
+  Future<LegalAcceptanceStatus> getLegalAcceptanceStatus() async {
+    final dynamic body = await _client.get('/api/legal/acceptances');
+    if (body is! Map) {
+      throw ApiException(
+        message: 'Could not load policy acceptance status.',
+        statusCode: 500,
+      );
+    }
+    return LegalAcceptanceStatus.fromJson(Map<String, dynamic>.from(body));
+  }
+
+  Future<void> acceptLegalPolicies({
+    required List<Map<String, String>> acceptances,
+    required String source,
+  }) async {
+    final dynamic body = await _client.post(
+      '/api/legal/accept',
+      body: <String, dynamic>{
+        'acceptances': acceptances,
+        'source': source,
+        'channel': 'mobile',
+      },
+    );
+    if (body is! Map || body['success'] != true) {
+      throw ApiException(
+        message: body is Map
+            ? (body['error']?.toString() ??
+                'Could not record policy acceptance.')
+            : 'Could not record policy acceptance.',
+        statusCode: 400,
+        body: body,
+      );
+    }
+  }
 
   Future<List<LocationResult>> searchLocations(String query) async {
     final dynamic body = await _client.get(
@@ -218,8 +278,7 @@ class IleApi {
         'guestCount': guestCount,
         'checkInDate': checkInDate,
         'checkOutDate': checkOutDate,
-        if (clientSubmittedTotal != null)
-          'clientSubmittedTotal': clientSubmittedTotal,
+        'clientSubmittedTotal': ?clientSubmittedTotal,
       },
     );
     return _bookingFromEnvelope(body);
@@ -278,7 +337,7 @@ class IleApi {
         'category': category,
         'subject': subject,
         'message': message,
-        if (bookingId != null) 'bookingId': bookingId,
+        'bookingId': ?bookingId,
       },
     );
   }
@@ -344,7 +403,7 @@ class IleApi {
     final dynamic body = await _client.post(
       '/api/host/wallet/withdraw',
       body: <String, dynamic>{
-        if (amountNaira != null) 'amountNaira': amountNaira,
+        'amountNaira': ?amountNaira,
       },
     );
     if (body is Map<String, dynamic>) return body;
@@ -505,7 +564,7 @@ class IleApi {
           'data': raw,
           'folder': folder,
           'mimeType': resolvedMime,
-          if (propertyId != null) 'propertyId': propertyId,
+          'propertyId': ?propertyId,
         },
       );
       if (body is Map<String, dynamic>) return body;
@@ -520,7 +579,7 @@ class IleApi {
         body: <String, dynamic>{
           'image': 'data:$resolvedMime;base64,$raw',
           'folder': folder,
-          if (propertyId != null) 'propertyId': propertyId,
+          'propertyId': ?propertyId,
           'mimeType': resolvedMime,
         },
       );
@@ -535,7 +594,7 @@ class IleApi {
       body: <String, dynamic>{
         'image': 'data:$resolvedMime;base64,$raw',
         'folder': folder,
-        if (propertyId != null) 'propertyId': propertyId,
+        'propertyId': ?propertyId,
         'mimeType': resolvedMime,
       },
     );
@@ -553,7 +612,7 @@ class IleApi {
         '/api/uploads',
         body: <String, dynamic>{
           'storageKey': storageKey,
-          if (propertyId != null) 'propertyId': propertyId,
+          'propertyId': ?propertyId,
         },
       );
       if (body is Map && body['success'] == true) return true;
@@ -666,7 +725,15 @@ class IleApi {
     String id, {
     bool confirm = false,
   }) async {
-    final String qs = confirm ? '?confirm=true&mode=archive' : '?mode=archive';
+    return deleteHostProperty(id, confirm: confirm, mode: 'archive');
+  }
+
+  Future<Map<String, dynamic>> deleteHostProperty(
+    String id, {
+    bool confirm = false,
+    String mode = 'delete',
+  }) async {
+    final String qs = confirm ? '?confirm=true&mode=$mode' : '?mode=$mode';
     final dynamic body = await _client.delete('/api/host/properties/$id$qs');
     if (body is Map<String, dynamic>) return body;
     return <String, dynamic>{};
@@ -681,7 +748,7 @@ class IleApi {
       '/api/host/properties/$propertyId/media-order',
       body: <String, dynamic>{
         'orderedImageIds': orderedImageIds,
-        if (coverImageId != null) 'coverImageId': coverImageId,
+        'coverImageId': ?coverImageId,
       },
     );
     if (body is Map<String, dynamic>) return body;
@@ -729,7 +796,7 @@ class IleApi {
       body: <String, dynamic>{
         'startDate': startDate,
         'endDate': endDate,
-        if (notes != null) 'notes': notes,
+        'notes': ?notes,
       },
     );
     if (body is Map<String, dynamic>) return body;
@@ -945,6 +1012,8 @@ class IleApi {
     required String email,
     required String password,
     String? phone,
+    bool acceptedTerms = false,
+    List<Map<String, String>>? acceptedPolicies,
   }) async {
     final dynamic body = await _client.post(
       '/api/auth/register',
@@ -954,6 +1023,12 @@ class IleApi {
         'email': email,
         'password': password,
         if (phone != null && phone.isNotEmpty) 'phone': phone,
+        'acceptedTerms': acceptedTerms,
+        ...acceptedPolicies == null
+            ? const <String, dynamic>{}
+            : <String, dynamic>{'acceptedPolicies': acceptedPolicies},
+        'acceptanceSource': 'mobile_register',
+        'acceptanceChannel': 'mobile',
       },
     );
     return body is Map<String, dynamic>
@@ -970,6 +1045,8 @@ class IleApi {
     String? hostType,
     String? companyName,
     String? operatingCity,
+    bool acceptedTerms = false,
+    List<Map<String, String>>? acceptedPolicies,
   }) async {
     final dynamic body = await _client.post(
       '/api/auth/register-owner',
@@ -984,6 +1061,12 @@ class IleApi {
           'companyName': companyName,
         if (operatingCity != null && operatingCity.isNotEmpty)
           'operatingCity': operatingCity,
+        'acceptedTerms': acceptedTerms,
+        ...acceptedPolicies == null
+            ? const <String, dynamic>{}
+            : <String, dynamic>{'acceptedPolicies': acceptedPolicies},
+        'acceptanceSource': 'mobile_register',
+        'acceptanceChannel': 'mobile',
       },
     );
     return body is Map<String, dynamic>
@@ -1064,9 +1147,9 @@ class IleApi {
     final dynamic body = await _client.patch(
       '/api/auth/profile',
       body: <String, dynamic>{
-        if (firstName != null) 'firstName': firstName,
-        if (lastName != null) 'lastName': lastName,
-        if (phone != null) 'phone': phone,
+        'firstName': ?firstName,
+        'lastName': ?lastName,
+        'phone': ?phone,
       },
     );
     return body is Map<String, dynamic>
@@ -1125,7 +1208,7 @@ class IleApi {
         'token': token,
         'platform': platform,
         'provider': provider,
-        if (appVersion != null) 'appVersion': appVersion,
+        'appVersion': ?appVersion,
       },
     );
   }
@@ -1155,10 +1238,10 @@ class IleApi {
       '/api/notifications/preferences',
       body: <String, dynamic>{
         'category': category,
-        if (emailEnabled != null) 'emailEnabled': emailEnabled,
-        if (smsEnabled != null) 'smsEnabled': smsEnabled,
-        if (pushEnabled != null) 'pushEnabled': pushEnabled,
-        if (inboxEnabled != null) 'inboxEnabled': inboxEnabled,
+        'emailEnabled': ?emailEnabled,
+        'smsEnabled': ?smsEnabled,
+        'pushEnabled': ?pushEnabled,
+        'inboxEnabled': ?inboxEnabled,
       },
     );
     return body is Map<String, dynamic>

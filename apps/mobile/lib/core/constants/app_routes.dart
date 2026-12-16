@@ -33,6 +33,9 @@ abstract final class AppRoutes {
   static const String amenities = '/property/:slug/amenities';
   static const String terms = '/legal/terms';
   static const String privacy = '/legal/privacy';
+  static const String hostPolicy = '/legal/host-policy';
+  static const String guestPolicy = '/legal/guest-policy';
+  static const String refundPolicy = '/legal/refund-policy';
 
   // Legacy aliases kept for existing auth navigation
   static const String home = explore;

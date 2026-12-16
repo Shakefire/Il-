@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { api } from "@/lib/api";
+import { CURRENT_POLICY_VERSION } from "@/lib/legal";
 import { useAuth } from "./AuthContext";
 
 export interface OnboardingState {
@@ -106,7 +107,7 @@ interface OnboardingContextType {
   data: OnboardingState;
   updateData: (patch: Partial<OnboardingState>) => void;
   saveStepData: (stepNumber: number) => Promise<boolean>;
-  submitApplication: () => Promise<boolean>;
+  submitApplication: (options?: { acceptedHostPolicy?: boolean }) => Promise<boolean>;
   refreshStatus: () => Promise<void>;
   isSubmitting: boolean;
 }
@@ -303,7 +304,7 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   }, [data]);
 
   // Submit complete onboarding dossier
-  const submitApplication = useCallback(async (): Promise<boolean> => {
+  const submitApplication = useCallback(async (options?: { acceptedHostPolicy?: boolean }): Promise<boolean> => {
     setIsSubmitting(true);
     try {
       // Ensure all step data is pushed and persisted first
@@ -318,6 +319,13 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
         identityDocumentUrl: data.idFrontUrl,
         idDocumentBackUrl: data.idBackUrl,
         companyRegistrationNumber: data.companyRegNumber,
+        acceptedHostPolicy: options?.acceptedHostPolicy ?? true,
+        acceptedPolicies: [
+          { policyId: "host-policy", policyVersion: CURRENT_POLICY_VERSION },
+          { policyId: "terms", policyVersion: CURRENT_POLICY_VERSION },
+        ],
+        acceptanceSource: "web_host_onboarding",
+        acceptanceChannel: "web",
       });
 
       setData((prev) => ({

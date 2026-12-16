@@ -11,6 +11,7 @@ import PrimaryButton from "@/components/auth/PrimaryButton";
 import FormAlert from "@/components/auth/FormAlert";
 import { useAuth } from "@/context/AuthContext";
 import { authApi } from "@/lib/auth";
+import { CURRENT_POLICY_VERSION } from "@/lib/legal";
 import { RotateCw, LogOut, ArrowRight } from "lucide-react";
 
 function SignupForm() {
@@ -37,6 +38,7 @@ function SignupForm() {
   const [resendSuccess, setResendSuccess] = useState(false);
 
   // Status and error handling
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{
@@ -44,6 +46,7 @@ function SignupForm() {
     lastName?: string;
     email?: string;
     password?: string;
+    terms?: string;
     otp?: string;
   }>({});
 
@@ -93,6 +96,9 @@ function SignupForm() {
     } else if (password.length < 8) {
       errors.password = "Password must be at least 8 characters.";
     }
+    if (!acceptedTerms) {
+      errors.terms = "Please accept the Terms of Service to create an account.";
+    }
 
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
@@ -106,12 +112,19 @@ function SignupForm() {
 
     setIsLoading(true);
     try {
+      const acceptancePayload = {
+        acceptedTerms: true,
+        acceptedPolicies: [{ policyId: "terms", policyVersion: CURRENT_POLICY_VERSION }],
+        acceptanceSource: accountType === "guest" ? "web_register" : "web_register_owner",
+        acceptanceChannel: "web" as const,
+      };
       if (accountType === "guest") {
         await authApi.register({
           firstName: firstName.trim(),
           lastName: lastName.trim(),
           email: email.trim().toLowerCase(),
           password,
+          ...acceptancePayload,
         });
       } else {
         await authApi.registerOwner({
@@ -119,6 +132,7 @@ function SignupForm() {
           lastName: lastName.trim(),
           email: email.trim().toLowerCase(),
           password,
+          ...acceptancePayload,
         });
       }
 
@@ -414,17 +428,77 @@ function SignupForm() {
             {password && <PasswordStrength password={password} />}
           </div>
 
-          {/* Clean disclaimer matching corporate terms guidelines */}
-          <div className="text-[12px] text-[#4B5563] leading-relaxed pt-0.5">
-            By creating an account, you agree to Ilé&apos;s{" "}
-            <Link href="/terms" className="underline underline-offset-2 hover:text-[#111827]">
-              Partner Terms
-            </Link>{" "}
-            and{" "}
-            <Link href="/privacy" className="underline underline-offset-2 hover:text-[#111827]">
-              Privacy Policy
-            </Link>
-            .
+          {/* Explicit Terms of Service acceptance + Privacy & role policy notices */}
+          <div className="space-y-2 pt-0.5">
+            <label className="flex items-start gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => {
+                  setAcceptedTerms(e.target.checked);
+                  if (fieldErrors.terms) {
+                    setFieldErrors({ ...fieldErrors, terms: undefined });
+                  }
+                }}
+                disabled={isLoading}
+                className="mt-0.5 h-4 w-4 rounded border-[#D1D5DB] text-[#0B5D45] accent-[#0B5D45] cursor-pointer shrink-0"
+              />
+              <span className="text-[12.5px] text-[#374151] leading-relaxed">
+                I accept Ilé&apos;s{" "}
+                <Link
+                  href="/legal/terms"
+                  className="font-semibold text-[#0B5D45] underline underline-offset-2 hover:text-[#084936]"
+                >
+                  Terms of Service
+                </Link>
+                .
+              </span>
+            </label>
+            {fieldErrors.terms && (
+              <p className="text-[12px] text-rose-600 font-medium pl-6" role="alert">
+                {fieldErrors.terms}
+              </p>
+            )}
+            <p className="text-[12px] text-[#6B7280] leading-relaxed pl-6">
+              Personal information is handled under our{" "}
+              <Link
+                href="/legal/privacy"
+                className="underline underline-offset-2 hover:text-[#111827]"
+              >
+                Privacy Policy
+              </Link>
+              .{" "}
+              {accountType === "host" ? (
+                <>
+                  Hosting obligations are set out in the{" "}
+                  <Link
+                    href="/legal/host-policy"
+                    className="underline underline-offset-2 hover:text-[#111827]"
+                  >
+                    Host Policy
+                  </Link>
+                  .
+                </>
+              ) : (
+                <>
+                  Stay rules and cancellations follow the{" "}
+                  <Link
+                    href="/legal/guest-policy"
+                    className="underline underline-offset-2 hover:text-[#111827]"
+                  >
+                    Guest Policy
+                  </Link>{" "}
+                  and{" "}
+                  <Link
+                    href="/legal/refund-policy"
+                    className="underline underline-offset-2 hover:text-[#111827]"
+                  >
+                    Refund Policy
+                  </Link>
+                  .
+                </>
+              )}
+            </p>
           </div>
 
           {/* Primary CTA Submit Button */}

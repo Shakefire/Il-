@@ -322,11 +322,15 @@ export default function Footer() {
               <FooterLink href="/trips">Booking Help</FooterLink>
             </FooterColumn>
 
-            {/* Company */}
-            <FooterColumn title="Company">
+            {/* Company & Legal */}
+            <FooterColumn title="Legal & Company">
               <FooterLink href="/about">About Ilé</FooterLink>
-              <FooterLink href="/privacy">Privacy Policy</FooterLink>
-              <FooterLink href="/terms">Terms and Conditions</FooterLink>
+              <FooterLink href="/legal">All Policies</FooterLink>
+              <FooterLink href="/legal/terms">Terms of Service</FooterLink>
+              <FooterLink href="/legal/privacy">Privacy Policy</FooterLink>
+              <FooterLink href="/legal/guest-policy">Guest Policy</FooterLink>
+              <FooterLink href="/legal/host-policy">Host Policy</FooterLink>
+              <FooterLink href="/legal/refund-policy">Refund Policy</FooterLink>
             </FooterColumn>
 
           </div>

@@ -20,6 +20,7 @@ import { healthRoutes } from "./modules/health/health.routes";
 import { notificationsRoutes } from "./modules/notifications/notifications.routes";
 import { supportRoutes } from "./modules/support/support.routes";
 import { favouritesRoutes } from "./modules/favourites/favourites.routes";
+import { legalRoutes } from "./modules/legal/legal.routes";
 import { clientIp, consumeRateLimitAsync, isGlobalRateLimitExempt } from "./lib/rate-limit";
 
 /**
@@ -193,6 +194,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await fastify.register(notificationsRoutes, { prefix: "/api/notifications" });
   await fastify.register(supportRoutes, { prefix: "/api/support" });
   await fastify.register(favouritesRoutes, { prefix: "/api/favourites" });
+  await fastify.register(legalRoutes, { prefix: "/api/legal" });
 
   // ─── Global error shaping (no stack / HTML leaks to clients) ───
   const { handleError, toClientError } = await import("./lib/errors");
