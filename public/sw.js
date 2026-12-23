@@ -32,12 +32,27 @@ self.addEventListener("push", (event) => {
   }
 
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body,
-      data,
-      icon: "/logo.png",
-      badge: "/logo.png",
-    })
+    Promise.all([
+      self.registration.showNotification(title, {
+        body,
+        data,
+        icon: "/logo.png",
+        badge: "/logo.png",
+      }),
+      self.clients
+        .matchAll({ type: "window", includeUncontrolled: true })
+        .then((clients) => {
+          for (const client of clients) {
+            client.postMessage({
+              type: "ILE_PUSH_RECEIVED",
+              title,
+              body,
+              data,
+            })
+          }
+        })
+        .catch(() => {}),
+    ])
   )
 })
 
