@@ -5,7 +5,7 @@ import HostCTA from "@/components/HostCTA";
 import StaysExplorer from "@/components/StaysExplorer";
 import { getPublishedProperties } from "@/../backend/src/modules/properties/properties.service";
 import { Property } from "@/types";
-import { Home, Eye, ShieldCheck } from "lucide-react";
+import { Download, Home, Eye, ShieldCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -187,7 +187,37 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 5. Hosting with Ilé */}
+      {/* 5. Ilé App Promotion */}
+      <section
+        aria-label="Ilé mobile app"
+        className="bg-white py-14 sm:py-20 lg:py-24 border-t border-border"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12">
+          <div className="max-w-6xl mx-auto">
+            <Image
+              src="/images/ile-app-promotion.png"
+              alt="Ilé mobile app: discover stays, manage bookings and keep travel plans close. The promotion shows the Ilé Host dashboard and guest property discovery screens."
+              width={1536}
+              height={1024}
+              sizes="(max-width: 640px) calc(100vw - 32px), (max-width: 1280px) calc(100vw - 64px), 1152px"
+              className="block h-auto w-full"
+            />
+          </div>
+          <div className="mt-7 flex justify-center">
+            <a
+              href="https://dl.ilestays.ng/app-release.apk"
+              download="ile-app.apk"
+              aria-label="Get the Ilé Android app"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#0B5D45] px-6 py-3 text-[15px] font-semibold text-white transition-colors hover:bg-[#084936] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5D45] focus-visible:ring-offset-2"
+            >
+              <Download size={18} aria-hidden="true" />
+              Get The App
+            </a>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Hosting with Ilé */}
       <div className="ile-section-atmosphere py-8 sm:py-12 border-t border-border">
         <HostCTA />
       </div>
