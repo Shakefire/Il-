@@ -7,6 +7,8 @@ import {
   type NormalizedLocation,
 } from "../../lib/location-normalizer";
 
+export type { NormalizedLocation };
+
 export const locationsService = {
   /**
    * Search for locations using the geocoding provider with database caching
