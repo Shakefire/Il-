@@ -38,9 +38,9 @@ import {
 import BankAccountInput, { BankAccountValue } from "@/components/bank/BankAccountInput";
 import HostDashboardTabs from "@/components/host-dashboard/HostDashboardTabs";
 import OverviewPanel from "@/components/host-dashboard/OverviewPanel";
-import NotificationsPanel from "@/components/host-dashboard/NotificationsPanel";
 import SettingsPanel from "@/components/host-dashboard/SettingsPanel";
 import HostCountdown from "@/components/host-dashboard/HostCountdown";
+import { PropertyDiscountsPanel } from "@/components/host/PropertyDiscountsPanel";
 import type { HostDashboardTab, HostDashboardStats } from "@/components/host-dashboard/types";
 import { api } from "@/lib/api";
 import { validateHostWithdrawRequest } from "@/lib/phase7-guest-host-ui";
@@ -204,7 +204,15 @@ export default function HostDashboardPage() {
   const { user, isAuthenticated, isLoading } = useAuth();
   const [properties, setProperties] = useState<HostProperty[]>([]);
   const [bookings, setBookings] = useState<HostBooking[]>([]);
-  const [activeTab, setActiveTab] = useState<HostDashboardTab>("overview");
+  const [activeTab, setActiveTab] = useState<HostDashboardTab>(() => {
+    if (typeof window !== "undefined") {
+      const t = new URLSearchParams(window.location.search).get("tab");
+      if (t && ["overview", "listings", "bookings", "calendar", "payouts", "settings"].includes(t)) {
+        return t as HostDashboardTab;
+      }
+    }
+    return "overview";
+  });
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [loading, setLoading] = useState(true);
   const [loadingBookings, setLoadingBookings] = useState(false);
@@ -240,6 +248,7 @@ export default function HostDashboardPage() {
 
   // Availability modal states
   const [showAvailabilityModal, setShowAvailabilityModal] = useState(false);
+  const [showDiscountsModal, setShowDiscountsModal] = useState(false);
   const [selectedProperty, setSelectedProperty] = useState<HostProperty | null>(null);
   const [availabilityBlocks, setAvailabilityBlocks] = useState<any[]>([]);
   const [loadingAvailability, setLoadingAvailability] = useState(false);
@@ -396,11 +405,13 @@ export default function HostDashboardPage() {
         setEditInternetDescription(p.internetDescription || "");
         setEditSecurityDescription(p.securityDescription || "");
         setEditCoverImage(p.coverImage || prop.coverImage || "");
-        setEditImages(p.images?.map((img: any) => img.url || img) || []);
+        const imagesList = Array.isArray(data.images) ? data.images : (Array.isArray(p.images) ? p.images : []);
+        const amenitiesList = Array.isArray(data.amenities) ? data.amenities : (Array.isArray(p.amenities) ? p.amenities : []);
+        setEditImages(imagesList.map((img: any) => img.url || img));
         setEditDescription(p.description || "");
-        setEditAmenities(p.amenities?.map((a: any) => a.name || a) || []);
-        // Private / quarantined details
-        const pvd = p.privateDetails || p;
+        setEditAmenities(amenitiesList.map((a: any) => a.name || a));
+        // Private / quarantined details (top-level data.privateDetails)
+        const pvd = data.privateDetails || p.privateDetails || p;
         setEditExactAddress(pvd.exactAddress || "");
         setEditUnitNumber(pvd.unitNumber || "");
         setEditContactName(pvd.contactName || "");
@@ -484,6 +495,7 @@ export default function HostDashboardPage() {
       setBankSuccessNotice(res.message || "Payout bank account updated successfully!");
       setShowEditBankModal(false);
       loadOnboardingStatus();
+      loadPayouts();
     } catch (err: any) {
       setBankErrorNotice(err.message || "Failed to update payout account.");
     } finally {
@@ -513,12 +525,12 @@ export default function HostDashboardPage() {
     "Spacious, serene retreat with 24/7 dedicated solar inverter power, uninterrupted high-speed Wi-Fi, and 24-hour estate gate security."
   );
   // Quarantined details
-  const [exactAddress, setExactAddress] = useState("Plot 412, Aguiyi Ironsi Way, Maitama, Abuja");
-  const [unitNumber, setUnitNumber] = useState("Suite 3B");
-  const [contactName, setContactName] = useState("Emeka Okonkwo");
-  const [contactPhone, setContactPhone] = useState("+2348031234567");
-  const [contactEmail, setContactEmail] = useState("host@ilestays.ng");
-  const [accessGateCode, setAccessGateCode] = useState("GATE-9912");
+  const [exactAddress, setExactAddress] = useState("");
+  const [unitNumber, setUnitNumber] = useState("");
+  const [contactName, setContactName] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [accessGateCode, setAccessGateCode] = useState("");
 
   const loadProperties = async () => {
     setLoading(true);
@@ -576,6 +588,11 @@ export default function HostDashboardPage() {
     } finally {
       setLoadingAvailability(false);
     }
+  };
+
+  const openDiscountsModal = (prop: HostProperty) => {
+    setSelectedProperty(prop);
+    setShowDiscountsModal(true);
   };
 
   const handleBlockDates = async (e: React.FormEvent) => {
@@ -1012,8 +1029,9 @@ export default function HostDashboardPage() {
     }
     setBookingActionError(null);
     setBookingActionId(bookingId);
+    const customReason = window.prompt("Optional reason for declining (shown to guest):", "");
     try {
-      await api.declineBooking(bookingId, "Host declined from dashboard");
+      await api.declineBooking(bookingId, customReason?.trim() || "Host declined from dashboard");
       setBookings((prev) =>
         prev.map((b) =>
           b.id === bookingId
@@ -1142,7 +1160,11 @@ export default function HostDashboardPage() {
               )}
             </div>
             <h1 className="font-display text-3xl sm:text-4xl text-[#171717] font-normal tracking-tight mt-1">
-              {user?.firstName ? `Welcome back, ${user.firstName}` : "Overview"}
+              {(() => {
+                const h = new Date().getHours()
+                const part = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"
+                return user?.firstName ? `${part}, ${user.firstName}` : part
+              })()}
             </h1>
           </div>
 
@@ -1150,26 +1172,20 @@ export default function HostDashboardPage() {
             {user?.role === "admin" && (
               <Link
                 href="/admin"
-                className="px-4 py-2.5 rounded-xl border border-amber-300 bg-amber-50 text-[14px] font-semibold text-amber-900 hover:bg-amber-100 transition-colors"
+                className="px-4 py-2.5 rounded-lg border border-amber-300 bg-amber-50 text-[14px] font-semibold text-amber-900 hover:bg-amber-100 transition-colors"
               >
-                Go to Admin Portal →
+                Admin portal
               </Link>
             )}
             <button
               type="button"
               onClick={() => setShowCreateModal(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#0B5D45] text-[#0B5D45] hover:bg-[#EDF3F0] text-[14px] font-semibold transition-colors cursor-pointer"
+              className="ile-btn-primary"
+              aria-label="Create listing"
             >
-              <Plus size={16} />
-              <span>Quick Listing</span>
+              <Plus size={16} aria-hidden="true" />
+              <span>Create listing</span>
             </button>
-            <Link
-              href="/become-a-host"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0B5D45] text-white text-[14px] font-medium hover:bg-[#084936] transition-colors shadow-sm"
-            >
-              <Plus size={16} />
-              <span>List New Property</span>
-            </Link>
           </div>
         </motion.div>
 
@@ -1401,12 +1417,9 @@ export default function HostDashboardPage() {
             onOpenReservations={() => setActiveTab("bookings")}
             onOpenListings={() => setActiveTab("properties")}
             onOpenEarnings={() => setActiveTab("financials")}
+            onCreateListing={() => setShowCreateModal(true)}
             nowMs={Date.now() + hostCountdownTick * 0}
           />
-        )}
-
-        {activeTab === "notifications" && (
-          <NotificationsPanel alerts={stats?.alerts || []} />
         )}
 
         {activeTab === "settings" && (
@@ -1573,11 +1586,28 @@ export default function HostDashboardPage() {
                                 </Link>
                                 <button
                                   type="button"
+                                  onClick={() => openEditModal(prop)}
+                                  className="inline-flex items-center gap-1 text-xs text-[#171717] font-semibold px-2.5 py-1 rounded-lg border border-[#E7E5E0] hover:bg-stone-50"
+                                >
+                                  <Edit2 size={12} className="text-[#0B5D45]" />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() => openAvailabilityModal(prop)}
                                   className="inline-flex items-center gap-1 text-xs text-[#171717] font-semibold px-2.5 py-1 rounded-lg border border-[#E7E5E0] hover:bg-stone-50"
                                 >
                                   <CalendarCheck size={12} className="text-[#0B5D45]" />
                                   <span>Availability</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openDiscountsModal(prop)}
+                                  className="inline-flex items-center gap-1 text-xs text-[#171717] font-semibold px-2.5 py-1 rounded-lg border border-[#E7E5E0] hover:bg-stone-50"
+                                  aria-label={`Manage discounts for ${prop.title}`}
+                                >
+                                  <DollarSign size={12} className="text-[#0B5D45]" aria-hidden="true" />
+                                  <span>Discounts</span>
                                 </button>
                               </div>
                             )}
@@ -1624,8 +1654,8 @@ export default function HostDashboardPage() {
                               </div>
                             )}
 
-                            {/* Suspended actions */}
-                            {prop.status === "SUSPENDED" && (
+                            {/* Archived actions */}
+                            {prop.status === "ARCHIVED" && (
                               <button
                                 type="button"
                                 onClick={() => handleRelistProperty(prop.id)}
@@ -1634,6 +1664,13 @@ export default function HostDashboardPage() {
                                 <RotateCcw size={12} />
                                 <span>Relist Property</span>
                               </button>
+                            )}
+
+                            {/* Suspended notice (admin moderation required) */}
+                            {prop.status === "SUSPENDED" && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-medium border border-rose-200">
+                                Suspended by moderation — contact support to appeal
+                              </span>
                             )}
                           </div>
 
@@ -1950,22 +1987,52 @@ export default function HostDashboardPage() {
                   ) : (
                     <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1">
                       {calendarBlocks.map((b) => {
-                        const isBooking = b.type === "RESERVATION" || !!b.bookingId;
+                        const holdKind =
+                          b.holdKind ||
+                          (b.isConfirmedReservation ||
+                          (b.type === "RESERVATION" &&
+                            (b.booking?.status === "CONFIRMED" ||
+                              b.booking?.status === "COMPLETED"))
+                            ? "confirmed"
+                            : b.type === "PAYMENT_HOLD" ||
+                                b.booking?.status === "PAYMENT_PENDING"
+                              ? "payment_hold"
+                              : b.type === "REQUEST_HOLD" ||
+                                  b.booking?.status === "PENDING_HOST"
+                                ? "request_hold"
+                                : b.bookingId
+                                  ? "other"
+                                  : "manual");
+                        const isConfirmed = holdKind === "confirmed";
+                        const isTempHold =
+                          holdKind === "payment_hold" || holdKind === "request_hold";
+                        const isManual = holdKind === "manual";
                         return (
                           <div
                             key={b.id}
                             className={`p-3.5 rounded-xl border flex items-center justify-between text-xs transition-colors ${
-                              isBooking
+                              isConfirmed
                                 ? "bg-amber-50/50 border-amber-200 text-amber-900"
-                                : "bg-stone-50/70 border-stone-200 text-stone-800"
+                                : isTempHold
+                                  ? "bg-sky-50/60 border-sky-200 text-sky-950"
+                                  : "bg-stone-50/70 border-stone-200 text-stone-800"
                             }`}
                           >
                             <div className="space-y-1">
                               <div className="flex items-center gap-2">
-                                {isBooking ? (
+                                {isConfirmed ? (
                                   <span className="inline-flex items-center gap-1 font-bold text-amber-800 text-[11px] px-2 py-0.5 rounded-md bg-amber-100">
                                     <Lock size={10} />
-                                    <span>GUEST RESERVATION</span>
+                                    <span>CONFIRMED STAY</span>
+                                  </span>
+                                ) : isTempHold ? (
+                                  <span className="inline-flex items-center gap-1 font-bold text-sky-900 text-[11px] px-2 py-0.5 rounded-md bg-sky-100">
+                                    <Lock size={10} />
+                                    <span>
+                                      {holdKind === "payment_hold"
+                                        ? "PAYMENT HOLD · NOT CONFIRMED"
+                                        : "REQUEST HOLD · AWAITING HOST"}
+                                    </span>
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 font-bold text-stone-700 text-[11px] px-2 py-0.5 rounded-md bg-stone-200/80">
@@ -1978,14 +2045,16 @@ export default function HostDashboardPage() {
                                 </span>
                               </div>
                               <p className="text-[11px] text-[#6B6B67]">
-                                {isBooking
-                                  ? "Protected confirmed reservation. Dates locked against modifications."
-                                  : "Blocked by host. Stay dates are suppressed from public search results."}
+                                {isConfirmed
+                                  ? "Payment-confirmed reservation. Dates locked against modifications."
+                                  : isTempHold
+                                    ? "Temporary inventory hold — blocks purchase until pay/expire/cancel. Not a confirmed stay."
+                                    : "Blocked by host. Stay dates are suppressed from public search results."}
                               </p>
                             </div>
 
                             <div>
-                              {!isBooking ? (
+                              {isManual ? (
                                 <button
                                   type="button"
                                   onClick={() => handleCalendarUnblockDates(b.id)}
@@ -2106,6 +2175,7 @@ export default function HostDashboardPage() {
                   <div className="text-xs text-[#8B8B86] mt-1">
                     Total {formatNaira(wallet?.balances?.totalEarnings || ((wallet?.balances?.pending || 0) + (wallet?.balances?.available || 0) + (wallet?.balances?.processing || 0) + (wallet?.balances?.paid || 0)))}
                     {" · "}Held {formatNaira(wallet?.balances?.pending || 0)}
+                    {" · "}Frozen {formatNaira((wallet?.balances as any)?.frozen || 0)}
                     {" · "}In progress {formatNaira(wallet?.balances?.processing || 0)}
                     {" · "}Successful {formatNaira(wallet?.balances?.paid || 0)}
                     {" · "}Failed attempts {wallet?.balances?.failedWithdrawalCount ?? wallet?.balances?.failedWithdrawals ?? 0}
@@ -2580,7 +2650,7 @@ export default function HostDashboardPage() {
                               : "bg-white text-[#4B4B47] border-[#E7E5E0] hover:border-[#0B5D45]"
                           }`}
                         >
-                          {selected ? "&#x2713; " : ""}{amenity}
+                          {selected ? "✓ " : ""}{amenity}
                         </button>
                       );
                     })}
@@ -3006,6 +3076,16 @@ export default function HostDashboardPage() {
           </div>
         )}
 
+        {showDiscountsModal && selectedProperty && (
+          <PropertyDiscountsPanel
+            propertyId={selectedProperty.id}
+            propertyTitle={selectedProperty.title}
+            onClose={() => {
+              setShowDiscountsModal(false)
+            }}
+          />
+        )}
+
         {/* Availability Management Modal */}
         {showAvailabilityModal && selectedProperty && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
@@ -3124,22 +3204,57 @@ export default function HostDashboardPage() {
                 ) : (
                   <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                     {availabilityBlocks.map((b) => {
-                      const isBooking = b.type === "RESERVATION" || !!b.bookingId;
+                      const holdKind =
+                        b.holdKind ||
+                        (b.isConfirmedReservation ||
+                        (b.type === "RESERVATION" &&
+                          (b.booking?.status === "CONFIRMED" ||
+                            b.booking?.status === "COMPLETED"))
+                          ? "confirmed"
+                          : b.type === "PAYMENT_HOLD" ||
+                              b.booking?.status === "PAYMENT_PENDING"
+                            ? "payment_hold"
+                            : b.type === "REQUEST_HOLD" ||
+                                b.booking?.status === "PENDING_HOST"
+                              ? "request_hold"
+                              : b.bookingId
+                                ? "other"
+                                : "manual");
+                      const isConfirmed = holdKind === "confirmed";
+                      const isTempHold =
+                        holdKind === "payment_hold" || holdKind === "request_hold";
+                      const isManual = holdKind === "manual";
+                      const ref =
+                        b.bookingReference ||
+                        b.booking?.referenceCode ||
+                        "";
                       return (
                         <div
                           key={b.id}
                           className={`p-3.5 rounded-xl border flex items-center justify-between text-xs ${
-                            isBooking
+                            isConfirmed
                               ? "bg-amber-50/60 border-amber-200 text-amber-900"
-                              : "bg-white border-[#E7E5E0] text-[#171717]"
+                              : isTempHold
+                                ? "bg-sky-50/60 border-sky-200 text-sky-950"
+                                : "bg-white border-[#E7E5E0] text-[#171717]"
                           }`}
                         >
                           <div className="space-y-0.5">
                             <div className="flex items-center gap-2">
-                              {isBooking ? (
+                              {isConfirmed ? (
                                 <span className="inline-flex items-center gap-1 font-bold text-amber-800 text-[11px] px-2 py-0.5 rounded-md bg-amber-100">
                                   <Lock size={10} />
-                                  <span>GUEST RESERVATION {b.bookingReference ? `(${b.bookingReference})` : ""}</span>
+                                  <span>CONFIRMED STAY {ref ? `(${ref})` : ""}</span>
+                                </span>
+                              ) : isTempHold ? (
+                                <span className="inline-flex items-center gap-1 font-bold text-sky-900 text-[11px] px-2 py-0.5 rounded-md bg-sky-100">
+                                  <Lock size={10} />
+                                  <span>
+                                    {holdKind === "payment_hold"
+                                      ? "PAYMENT HOLD · NOT CONFIRMED"
+                                      : "REQUEST HOLD"}
+                                    {ref ? ` (${ref})` : ""}
+                                  </span>
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 font-bold text-stone-700 text-[11px] px-2 py-0.5 rounded-md bg-stone-100">
@@ -3151,9 +3266,13 @@ export default function HostDashboardPage() {
                                 {b.startDate} → {b.endDate}
                               </span>
                             </div>
-                            {isBooking ? (
+                            {isConfirmed ? (
                               <p className="text-[11px] text-amber-700">
-                                Protected guest booking. Dates are locked against manual changes.
+                                Payment-confirmed stay. Dates are locked against manual changes.
+                              </p>
+                            ) : isTempHold ? (
+                              <p className="text-[11px] text-sky-800">
+                                Temporary hold — not confirmed until Paystack verify.
                               </p>
                             ) : (
                               <p className="text-[11px] text-[#6B6B67]">
@@ -3163,7 +3282,7 @@ export default function HostDashboardPage() {
                           </div>
 
                           <div>
-                            {!isBooking ? (
+                            {isManual ? (
                               <button
                                 type="button"
                                 onClick={() => handleUnblockDates(b.id)}

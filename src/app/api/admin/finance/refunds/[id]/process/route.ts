@@ -28,7 +28,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     }
     return NextResponse.json({
       success: true,
-      message: "Refund settled from commission account 1040. Host wallets were not debited.",
+      message:
+        "Refund settled via REF waterfall. Account 1040 funds the Ilé slice only; unpaid host entitlements may be recovered. PAID host payouts are not clawed back.",
       refundId: result.refundId,
       paystackRefundId: result.paystackRefundId,
       status: result.status,

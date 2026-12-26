@@ -12,7 +12,6 @@ import '../../core/host_messages.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/user_role.dart';
 import '../../shared/widgets/ile_button.dart';
-import '../../shared/widgets/ile_circular_back_button.dart';
 import '../../shared/widgets/ile_empty_state.dart';
 import '../../shared/widgets/ile_error_state.dart';
 import '../../shared/widgets/ile_loading_indicator.dart';
@@ -36,10 +35,61 @@ class _HostWalletScreenState extends State<HostWalletScreen> {
   bool _loading = true;
   bool _withdrawing = false;
   bool _isHost = false;
+  bool _balancesVisible = true;
+  String _historyFilter = 'All';
   String? _error;
   String? _notice;
   Map<String, dynamic>? _wallet;
   final TextEditingController _amountCtrl = TextEditingController();
+
+  static const List<String> _filters = <String>[
+    'All',
+    'Earnings',
+    'Withdrawals',
+    'Pending',
+    'Successful',
+    'Failed',
+  ];
+
+  String _maskAmount(int amount) {
+    if (_balancesVisible) {
+      return '₦${IleFormatters.formatInteger(amount)}';
+    }
+    return '₦••••';
+  }
+
+  List<Map<String, dynamic>> _filteredHistory(List<dynamic> history) {
+    return history
+        .whereType<Map>()
+        .map((Map e) => Map<String, dynamic>.from(e))
+        .where((Map<String, dynamic> item) {
+          final String status = (item['status']?.toString() ?? '').toUpperCase();
+          final String transfer =
+              (item['transferStatus']?.toString() ?? '').toUpperCase();
+          final String mode = (item['payoutMode']?.toString() ?? '').toUpperCase();
+          switch (_historyFilter) {
+            case 'Earnings':
+              return status == 'HELD' ||
+                  status == 'READY_FOR_PAYOUT' ||
+                  status == 'PAID';
+            case 'Withdrawals':
+              return status == 'PROCESSING' ||
+                  transfer == 'SUCCESS' ||
+                  transfer == 'FAILED' ||
+                  transfer == 'REVERSED' ||
+                  mode.isNotEmpty;
+            case 'Pending':
+              return status == 'HELD' || status == 'READY_FOR_PAYOUT';
+            case 'Successful':
+              return status == 'PAID' || transfer == 'SUCCESS';
+            case 'Failed':
+              return transfer == 'FAILED' || transfer == 'REVERSED';
+            default:
+              return true;
+          }
+        })
+        .toList();
+  }
 
   @override
   void initState() {
@@ -172,21 +222,29 @@ class _HostWalletScreenState extends State<HostWalletScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: widget.embedded
-          ? const HostChromeAppBar(title: 'Earnings')
-          : AppBar(
-              backgroundColor: AppColors.background,
-              elevation: 0,
-              leading: const IleCircularBackButton(),
-              title: Text('Host wallet', style: AppTypography.sectionHeading),
+      appBar: HostChromeAppBar(
+        title: 'Wallet',
+        showBack: !widget.embedded,
+        actions: <Widget>[
+          IconButton(
+            tooltip: _balancesVisible ? 'Hide balances' : 'Show balances',
+            onPressed: () =>
+                setState(() => _balancesVisible = !_balancesVisible),
+            icon: Icon(
+              _balancesVisible
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
             ),
+          ),
+        ],
+      ), 
       body: _loading
           ? const Center(child: IleLoadingIndicator())
           : !_isHost
               ? const IleEmptyState(
-                  title: 'Earnings unavailable',
+                  title: 'Wallet unavailable',
                   message:
-                      'Earnings and withdrawals are only available for verified host accounts.',
+                      'Wallet and withdrawals are only available for verified host accounts.',
                   icon: Icons.account_balance_wallet_outlined,
                 )
               : _error != null
@@ -209,29 +267,37 @@ class _HostWalletScreenState extends State<HostWalletScreen> {
                       ),
                       const SizedBox(height: AppSpacing.lg),
                       _BalanceTile(
-                        label: 'Total earnings',
-                        hint: 'Held, available, in progress, and paid',
-                        amount: (balances?['totalEarnings'] as num?)?.toInt() ??
-                            ((balances?['pending'] as num?)?.toInt() ?? 0) +
-                                ((balances?['available'] as num?)?.toInt() ?? 0) +
-                                ((balances?['processing'] as num?)?.toInt() ?? 0) +
-                                ((balances?['paid'] as num?)?.toInt() ?? 0),
+                        label: 'Wallet balance',
+                        hint: 'Held + available + in progress + paid',
+                        display: _maskAmount(
+                          (balances?['totalEarnings'] as num?)?.toInt() ??
+                              ((balances?['pending'] as num?)?.toInt() ?? 0) +
+                                  ((balances?['available'] as num?)?.toInt() ??
+                                      0) +
+                                  ((balances?['processing'] as num?)?.toInt() ??
+                                      0) +
+                                  ((balances?['paid'] as num?)?.toInt() ?? 0),
+                        ),
                       ),
                       _BalanceTile(
-                        label: 'Pending',
+                        label: 'Pending / held',
                         hint: (_wallet?['labels']
                                     as Map<String, dynamic>?)?['pending']
                                 ?.toString() ??
                             HostMessages.pendingHeld,
-                        amount: (balances?['pending'] as num?)?.toInt() ?? 0,
+                        display: _maskAmount(
+                          (balances?['pending'] as num?)?.toInt() ?? 0,
+                        ),
                       ),
                       _BalanceTile(
-                        label: 'Available / payable',
+                        label: 'Available',
                         hint: (_wallet?['labels']
                                     as Map<String, dynamic>?)?['available']
                                 ?.toString() ??
                             HostMessages.readyToWithdraw,
-                        amount: (balances?['available'] as num?)?.toInt() ?? 0,
+                        display: _maskAmount(
+                          (balances?['available'] as num?)?.toInt() ?? 0,
+                        ),
                       ),
                       _BalanceTile(
                         label: 'Processing',
@@ -239,8 +305,9 @@ class _HostWalletScreenState extends State<HostWalletScreen> {
                                     as Map<String, dynamic>?)?['processing']
                                 ?.toString() ??
                             HostMessages.transferring,
-                        amount:
-                            (balances?['processing'] as num?)?.toInt() ?? 0,
+                        display: _maskAmount(
+                          (balances?['processing'] as num?)?.toInt() ?? 0,
+                        ),
                       ),
                       _BalanceTile(
                         label: 'Paid (success)',
@@ -248,7 +315,9 @@ class _HostWalletScreenState extends State<HostWalletScreen> {
                                     as Map<String, dynamic>?)?['paid']
                                 ?.toString() ??
                             HostMessages.paidToBank,
-                        amount: (balances?['paid'] as num?)?.toInt() ?? 0,
+                        display: _maskAmount(
+                          (balances?['paid'] as num?)?.toInt() ?? 0,
+                        ),
                       ),
                       _CountTile(
                         label: 'Failed withdrawals',
@@ -301,34 +370,70 @@ class _HostWalletScreenState extends State<HostWalletScreen> {
                       const SizedBox(height: AppSpacing.xl),
                       Text('History', style: AppTypography.sectionHeading),
                       const SizedBox(height: AppSpacing.sm),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: _filters.map((String f) {
+                            final bool selected = _historyFilter == f;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: FilterChip(
+                                label: Text(f),
+                                selected: selected,
+                                onSelected: (_) =>
+                                    setState(() => _historyFilter = f),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
                       if (history.isEmpty)
                         Text(
-                          'No payout history yet.',
+                          'No wallet activity yet.',
+                          style: AppTypography.supporting,
+                        )
+                      else if (_filteredHistory(history).isEmpty)
+                        Text(
+                          'No $_historyFilter activity.',
                           style: AppTypography.supporting,
                         )
                       else
-                        ...history.take(20).map((dynamic row) {
-                          final Map<String, dynamic> item =
-                              Map<String, dynamic>.from(row as Map);
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              item['displayStatus']?.toString() ??
-                                  HostMessages.payoutStatusLabel(
-                                    item['status']?.toString() ?? '',
-                                  ),
-                              style: AppTypography.bodyMedium,
-                            ),
-                            subtitle: Text(
-                              '${item['bookingRef'] ?? item['bookingId'] ?? ''} · ${item['accountNumberMasked'] ?? ''}',
-                              style: AppTypography.caption,
-                            ),
-                            trailing: Text(
-                              '₦${IleFormatters.formatInteger((item['amount'] as num?)?.toInt() ?? 0)}',
-                              style: AppTypography.bodyMedium,
-                            ),
-                          );
-                        }),
+                        ..._filteredHistory(history).take(40).map(
+                          (Map<String, dynamic> item) {
+                            final String when = item['createdAt']?.toString() ??
+                                item['disbursedAt']?.toString() ??
+                                '';
+                            final String desc =
+                                item['propertyName']?.toString() ??
+                                    item['displayStatus']?.toString() ??
+                                    HostMessages.payoutStatusLabel(
+                                      item['status']?.toString() ?? '',
+                                    );
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(desc, style: AppTypography.bodyMedium),
+                              subtitle: Text(
+                                [
+                                  item['displayStatus']?.toString() ??
+                                      item['status']?.toString() ??
+                                      '',
+                                  if ((item['bookingRef'] ?? item['bookingId']) !=
+                                      null)
+                                    '${item['bookingRef'] ?? item['bookingId']}',
+                                  if (when.isNotEmpty) when,
+                                ].where((String s) => s.isNotEmpty).join(' · '),
+                                style: AppTypography.caption,
+                              ),
+                              trailing: Text(
+                                _maskAmount(
+                                  (item['amount'] as num?)?.toInt() ?? 0,
+                                ),
+                                style: AppTypography.bodyMedium,
+                              ),
+                            );
+                          },
+                        ),
                     ],
                   ),
                 ),
@@ -384,12 +489,12 @@ class _BalanceTile extends StatelessWidget {
   const _BalanceTile({
     required this.label,
     required this.hint,
-    required this.amount,
+    required this.display,
   });
 
   final String label;
   final String hint;
-  final int amount;
+  final String display;
 
   @override
   Widget build(BuildContext context) {
@@ -414,7 +519,7 @@ class _BalanceTile extends StatelessWidget {
               ),
             ),
             Text(
-              '₦${IleFormatters.formatInteger(amount)}',
+              display,
               style: AppTypography.sectionHeading,
             ),
           ],

@@ -1,4 +1,4 @@
-import { eq, and, sql, desc, count, inArray } from "drizzle-orm";
+import { eq, and, or, sql, desc, count, inArray } from "drizzle-orm";
 import { getDb, schema } from "../../db/client";
 import { parsePagination, paginatedResponse, PaginationParams } from "../../lib/pagination";
 import crypto from "crypto";
@@ -32,18 +32,30 @@ export const adminService = {
     };
   },
 
-  async getProperties(pagination: PaginationParams) {
+  async getProperties(pagination: PaginationParams, statusFilter?: string) {
     const db = getDb();
+    const normalizedStatus = statusFilter && statusFilter !== "ALL" ? statusFilter.toUpperCase() : undefined;
 
-    const [totalResult] = await db.select({ total: count(schema.properties.id) }).from(schema.properties);
+    const totalQuery = normalizedStatus
+      ? db.select({ total: count(schema.properties.id) }).from(schema.properties).where(eq(schema.properties.status, normalizedStatus))
+      : db.select({ total: count(schema.properties.id) }).from(schema.properties);
+    const [totalResult] = await totalQuery;
     const total = Number(totalResult?.total) || 0;
 
-    const items = await db
-      .select()
-      .from(schema.properties)
-      .orderBy(desc(schema.properties.createdAt))
-      .limit(pagination.limit)
-      .offset(pagination.offset);
+    const items = normalizedStatus
+      ? await db
+          .select()
+          .from(schema.properties)
+          .where(eq(schema.properties.status, normalizedStatus))
+          .orderBy(desc(schema.properties.createdAt))
+          .limit(pagination.limit)
+          .offset(pagination.offset)
+      : await db
+          .select()
+          .from(schema.properties)
+          .orderBy(desc(schema.properties.createdAt))
+          .limit(pagination.limit)
+          .offset(pagination.offset);
 
     // Fetch host names and private details
     const enriched = await Promise.all(
@@ -161,9 +173,9 @@ export const adminService = {
             }),
             inbox: {
               userId: host.id,
-              title: "Listing suspended",
-              body: `${property.title} was suspended by moderation.${reason ? ` Reason: ${reason}` : ""}`,
-              deepLink: `/host/listings`,
+              title: "Property suspended",
+              body: `${property.title} is no longer available for booking. Reason: ${reason || "See details in the app"}.`,
+              deepLink: `/host/dashboard`,
             },
             push: true,
           },
@@ -171,7 +183,7 @@ export const adminService = {
       } else if (status === "PUBLISHED" || status === "REJECTED") {
         notifyUserEvent({
           userId: host.id,
-          event: status === "PUBLISHED" ? "LISTING_PUBLISHED" : "LISTING_SUSPENDED",
+          event: status === "PUBLISHED" ? "LISTING_APPROVED" : "LISTING_NEEDS_ATTENTION",
           entityType: "property",
           entityId: property.id,
           category: "listing",
@@ -186,11 +198,11 @@ export const adminService = {
             }),
             inbox: {
               userId: host.id,
-              title: status === "PUBLISHED" ? "Listing approved!" : "Listing rejected",
+              title: status === "PUBLISHED" ? "Property approved" : "Property needs attention",
               body: status === "PUBLISHED"
-                ? `${property.title} was approved and is live on the marketplace.`
-                : `${property.title} was not approved.${reason ? ` Reason: ${reason}` : ""}`,
-              deepLink: `/host/listings`,
+                ? `Your property, ${property.title}, has been approved and published.`
+                : `Some details in ${property.title} need your attention before it can be published.`,
+              deepLink: `/host/dashboard`,
             },
             push: true,
           },
@@ -535,9 +547,14 @@ export const adminService = {
     const db = getDb();
     const pag = pagination || { limit: 50, offset: 0, page: 1 };
 
-    let whereClause: any = eq(schema.users.role, "host");
+    const hostOrApplicantCondition = or(
+      eq(schema.users.role, "host"),
+      inArray(schema.profiles.verificationStatus, ["UNDER_REVIEW", "ACTION_REQUIRED", "APPROVED", "REJECTED", "SUSPENDED"])
+    );
+
+    let whereClause: any = hostOrApplicantCondition;
     if (statusFilter && statusFilter !== "ALL") {
-      whereClause = and(eq(schema.users.role, "host"), eq(schema.profiles.verificationStatus, statusFilter));
+      whereClause = and(hostOrApplicantCondition, eq(schema.profiles.verificationStatus, statusFilter));
     }
 
     const [totalResult] = await db
@@ -719,8 +736,8 @@ export const adminService = {
           }),
           inbox: {
             userId: hostId,
-            title: "Host account approved!",
-            body: `Congratulations ${host.firstName}! Your host credentials have been verified. You can now publish listings and host guests.`,
+            title: "You're verified",
+            body: "Your host account has been verified. You can now publish your properties on Ilé.",
             deepLink: `/host/dashboard`,
           },
           push: true,
@@ -822,8 +839,8 @@ export const adminService = {
           }),
           inbox: {
             userId: hostId,
-            title: "Host application rejected",
-            body: `Your host verification was rejected: ${reason}`,
+            title: "Verification unsuccessful",
+            body: "We couldn't verify your documents. Please review the feedback and submit the required corrections.",
             deepLink: `/host/onboarding`,
           },
           push: true,

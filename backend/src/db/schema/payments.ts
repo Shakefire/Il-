@@ -14,6 +14,12 @@ export const payments = pgTable("payments", {
   status: varchar("status", { length: 30 }).notNull().default("INITIALIZED"),
   gatewayProvider: varchar("gateway_provider", { length: 50 }).notNull().default("MOCK_NIGERIAN_GATEWAY"),
   gatewayReference: varchar("gateway_reference", { length: 100 }),
+  /** Actual Paystack fees in Naira (from verify/webhook `fees` kobo ÷ 100). */
+  gatewayFees: integer("gateway_fees").default(0),
+  providerTransactionId: varchar("provider_transaction_id", { length: 100 }),
+  feesSplitJson: text("fees_split_json"),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  verificationSource: varchar("verification_source", { length: 40 }),
   paidAt: timestamp("paid_at", { withTimezone: true }),
   rawPayload: text("raw_payload"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

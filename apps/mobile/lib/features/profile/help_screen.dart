@@ -30,14 +30,14 @@ class _HelpScreenState extends State<HelpScreen>
     _HelpTopic(
       title: 'How booking & payment work',
       body:
-          'Tap Request to book to send a request to the host. When they accept, proceed to payment. Your stay is confirmed only after payment is verified. Address and arrival details unlock after confirmation. Refunds on paid stays are handled by Ilé admin only.',
+          'Tap Request to book to send a request to your host. Once they accept, complete payment to confirm your stay. Full address and arrival details unlock after confirmation. Refunds on paid stays are reviewed and processed by the Ilé team.',
       tags: 'booking payment pending confirmed',
     ),
     _HelpTopic(
       title: 'Cancellation & refunds',
       body:
-          'Unpaid booking requests can be cancelled in the app for free. After payment, request cancellation in-app so Ilé admin can review a refund. Guests never trigger Paystack refunds directly; refund amount is paid minus the recorded Paystack fee.',
-      tags: 'cancel refund policy admin',
+          'Unpaid booking requests can be cancelled in the app at no cost. After payment, request a cancellation in-app and our team will review your refund in line with the cancellation policy.',
+      tags: 'cancel refund policy',
     ),
     _HelpTopic(
       title: 'Guest capacities & estate rules',
@@ -57,7 +57,7 @@ class _HelpScreenState extends State<HelpScreen>
     _HelpTopic(
       title: 'Publishing a listing',
       body:
-          'Hosts complete identity verification in the Host section (or on the web). Listings can publish only after Ilé marks you verified — the server enforces this.',
+          'Complete your host verification in the Host section (or on the Ilé website). Once verified, you can publish your apartment for guests to book.',
       tags: 'host listing publish',
     ),
     _HelpTopic(
@@ -120,6 +120,7 @@ class _HelpScreenState extends State<HelpScreen>
         child: Column(
         children: [
           const EditorialToolbar(title: 'Help centre'),
+          const SizedBox(height: AppSpacing.xs),
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.screenHorizontal,

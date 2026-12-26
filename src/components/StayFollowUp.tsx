@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { api } from "@/lib/api"
 
 type Stay = {
@@ -14,19 +14,56 @@ export function StayFollowUp({ booking }: { booking: Stay }) {
   const canReview =
     (booking.status === "CONFIRMED" || booking.status === "COMPLETED") &&
     booking.checkOutDate < today
+  const [alreadyReviewed, setAlreadyReviewed] = useState(false)
   const [rating, setRating] = useState(5)
+  const [title, setTitle] = useState("")
   const [review, setReview] = useState("")
+  const [showSubRatings, setShowSubRatings] = useState(false)
+  const [subRatings, setSubRatings] = useState({
+    cleanlinessRating: 5,
+    accuracyRating: 5,
+    locationRating: 5,
+    valueRating: 5,
+    communicationRating: 5,
+    infrastructureRating: 5,
+  })
   const [message, setMessage] = useState("")
   const [category, setCategory] = useState("BOOKING")
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  useEffect(() => {
+    if (!canReview) return
+    let active = true
+    api
+      .getMyReviews()
+      .then((res) => {
+        if (!active) return
+        const found = Array.isArray(res?.reviews)
+          ? res.reviews.some((r: any) => r.bookingId === booking.id)
+          : false
+        if (found) setAlreadyReviewed(true)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [booking.id, canReview])
+
   const handleReview = async () => {
     setBusy(true)
     setNotice(null)
     try {
-      await api.createReview({ bookingId: booking.id, overallRating: rating, body: review })
+      await api.createReview({
+        bookingId: booking.id,
+        overallRating: rating,
+        ...(title.trim() ? { title: title.trim() } : {}),
+        body: review,
+        ...(showSubRatings ? subRatings : {}),
+      })
       setNotice("Review submitted.")
+      setAlreadyReviewed(true)
+      setTitle("")
       setReview("")
     } catch (err: any) {
       setNotice(err.message || "Could not submit review.")
@@ -56,11 +93,62 @@ export function StayFollowUp({ booking }: { booking: Stay }) {
 
   return (
     <div className="w-full space-y-3 border-t border-[#E7E5E0] pt-3">
-      {canReview && (
+      {canReview && alreadyReviewed && (
+        <p className="text-xs font-medium text-[#0B5D45]">
+          You have already reviewed this stay. Thank you!
+        </p>
+      )}
+      {canReview && !alreadyReviewed && (
         <div className="space-y-2">
-          <label className="text-xs font-semibold text-[#171717]" htmlFor={`rating-${booking.id}`}>
-            Review this stay
-          </label>
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold text-[#171717]" htmlFor={`rating-${booking.id}`}>
+              Review this stay
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowSubRatings((v) => !v)}
+              className="text-xs text-[#0B5D45] underline underline-offset-2"
+            >
+              {showSubRatings ? "Hide category ratings" : "Rate categories (optional)"}
+            </button>
+          </div>
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Headline (optional)"
+            maxLength={200}
+            className="w-full rounded-lg border border-[#E7E5E0] px-3 py-1.5 text-sm"
+            aria-label="Review title"
+          />
+          {showSubRatings && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+              {(
+                [
+                  ["cleanlinessRating", "Cleanliness"],
+                  ["accuracyRating", "Accuracy"],
+                  ["locationRating", "Location"],
+                  ["valueRating", "Value"],
+                  ["communicationRating", "Communication"],
+                  ["infrastructureRating", "Power & Wifi"],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="flex items-center justify-between gap-1 rounded border border-[#E7E5E0] px-2 py-1">
+                  <span className="text-[#4A4A45]">{label}</span>
+                  <select
+                    value={subRatings[key]}
+                    onChange={(e) =>
+                      setSubRatings((prev) => ({ ...prev, [key]: Number(e.target.value) }))
+                    }
+                    className="bg-transparent font-semibold"
+                  >
+                    {[5, 4, 3, 2, 1].map((n) => (
+                      <option key={n} value={n}>{n}★</option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+          )}
           <div className="flex gap-2">
             <select
               id={`rating-${booking.id}`}

@@ -23,6 +23,7 @@ import {
   HardDrive,
   MapPin,
   Activity,
+  Bell,
   Send,
   ShieldCheck,
   Ticket,
@@ -180,7 +181,12 @@ export default function AdminPortalPage() {
   const [isDisbursing, setIsDisbursing] = useState(false);
 
   // Paystack Balance & Settlement Automation
-  const [paystackBalance, setPaystackBalance] = useState<{ balanceNaira: number; currency: string } | null>(null);
+  const [paystackBalance, setPaystackBalance] = useState<{
+    balanceNaira: number;
+    currency: string;
+    available: boolean;
+    error?: string;
+  } | null>(null);
   const [loadingBalance, setLoadingBalance] = useState(false);
   const [isProcessingSettlements, setIsProcessingSettlements] = useState(false);
   const [showSettlementConfirmModal, setShowSettlementConfirmModal] = useState(false);
@@ -202,6 +208,8 @@ export default function AdminPortalPage() {
   const [refundReason, setRefundReason] = useState("");
   const [refundNotes, setRefundNotes] = useState("");
   const [refundAmount, setRefundAmount] = useState("");
+  const [refundMethod, setRefundMethod] = useState<"A" | "B" | "C">("A");
+  const [refundPercent, setRefundPercent] = useState("100");
   const [refundSearch, setRefundSearch] = useState("");
   const [refundPreview, setRefundPreview] = useState<any>(null);
   const [refundPreviewError, setRefundPreviewError] = useState<string | null>(null);
@@ -300,7 +308,7 @@ export default function AdminPortalPage() {
         api.getAdminPayoutQueue().catch(() => ({ payouts: [] })),
         api.getAdminRefundQueue().catch(() => ({ refunds: [] })),
         api.getAdminJournals(50).catch(() => ({ journals: [] })),
-        fetch("/api/admin/settings").then(r => r.json()).catch(() => null),
+        fetch("/api/admin/settings", { credentials: "include" }).then(r => r.json()).catch(() => null),
         api.getAdminTransferBalance().catch(() => null),
         fetch("/api/admin/finance/ops", { credentials: "include" }).then((r) => r.json()).catch(() => null),
       ]);
@@ -310,10 +318,12 @@ export default function AdminPortalPage() {
       if (refRes?.refunds) setRefundsQueue(refRes.refunds);
       if (jrnRes?.journals) setJournals(jrnRes.journals);
       if (opsRes?.plainLanguage) setFinanceOps(opsRes);
-      if (balRes?.success) {
+      if (balRes?.success || balRes?.balanceNaira !== undefined) {
         setPaystackBalance({
-          balanceNaira: balRes.balanceNaira || 0,
+          balanceNaira: balRes.balanceNaira ?? 0,
           currency: balRes.currency || "NGN",
+          available: balRes.available ?? (balRes.balanceNaira > 0),
+          error: balRes.error,
         });
       }
       if (settingsRes?.defaultHostCommissionPct !== undefined) {
@@ -341,15 +351,19 @@ export default function AdminPortalPage() {
     setLoadingBalance(true);
     try {
       const res = await api.getAdminTransferBalance();
-      if (res.success) {
-        setPaystackBalance({
-          balanceNaira: res.balanceNaira || 0,
-          currency: res.currency || "NGN",
-        });
-        setFinanceActionFeedback(`Paystack balance updated: ${formatNaira(res.balanceNaira)}`);
+      setPaystackBalance({
+        balanceNaira: res.balanceNaira ?? 0,
+        currency: res.currency || "NGN",
+        available: res.available ?? (res.balanceNaira > 0),
+        error: res.error,
+      });
+      if (res.error) {
+        setFinanceActionFeedback(`Paystack balance: ${res.error}`);
+      } else {
+        setFinanceActionFeedback(`Paystack balance updated: ${formatNaira(res.balanceNaira ?? 0)}`);
       }
     } catch (err: any) {
-      alert(err.message || "Failed to retrieve Paystack balance");
+      setFinanceActionFeedback(err.message || "Failed to retrieve Paystack balance");
     } finally {
       setLoadingBalance(false);
     }
@@ -425,13 +439,22 @@ export default function AdminPortalPage() {
     finally { setReportsLoading(false); }
   }, [reportDateFrom, reportDateTo]);
 
-  const handleRefundAction = async (refundId: string, action: "approve" | "reject" | "process", adminNotes?: string) => {
+  const handleRefundAction = async (
+    refundId: string,
+    action: "approve" | "reject" | "process",
+    adminNotes?: string,
+    processPayload?: { paystackRefundId?: string; amountNaira?: number }
+  ) => {
     try {
+      const payload =
+        action === "process"
+          ? { ...(processPayload || {}) }
+          : { adminNotes };
       const res = await fetch(`/api/admin/finance/refunds/${refundId}/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ adminNotes }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Action failed");
@@ -477,12 +500,25 @@ export default function AdminPortalPage() {
     setIsProcessingRefund(true);
     setFinanceActionFeedback(null);
     try {
-      const parsedAmount = refundAmount.trim() ? Math.floor(Number(refundAmount)) : undefined;
+      const calculated = refundPreview?.calculatedRefundAmount ?? refundPreview?.refundAmount;
+      const parsedAmount = refundAmount.trim() ? Math.floor(Number(refundAmount)) : calculated;
+      const isManual =
+        parsedAmount != null &&
+        calculated != null &&
+        Math.floor(Number(parsedAmount)) !== Math.floor(Number(calculated));
+      if (isManual && (refundReason || "").trim().length < 5) {
+        alert("Manual amount adjustment requires a detailed reason (min 5 characters).");
+        return;
+      }
       const res = await api.processAdminRefund({
         bookingId: refundBookingId,
         reason: refundReason || "Guest requested cancellation",
         adminNotes: refundNotes || undefined,
         amountNaira: parsedAmount,
+        refundMethod,
+        refundPercent: refundMethod === "B" ? undefined : Math.floor(Number(refundPercent) || 100),
+        calculationSnapshotToken: refundPreview?.calculationSnapshotToken,
+        manualAdjustment: isManual,
       });
       if (!res.success) {
         setFinanceActionFeedback(
@@ -491,13 +527,15 @@ export default function AdminPortalPage() {
         return;
       }
       setFinanceActionFeedback(
-        `Refund ${res.status}: ${formatNaira(res.refundedAmount || 0)} settled from commission account 1040. Host wallet was not debited.`
+        `Refund ${res.status} (REF-${refundMethod}): ${formatNaira(res.refundedAmount || 0)}. Guest ${formatNaira(res.refundedAmount || 0)}; host recovery ${formatNaira(res.hostRecoveryAmount || 0)}; Ilé 1040 slice ${formatNaira(res.ileFundedAmount || 0)}. Preview is not a completed refund.`
       );
       setShowRefundModal(false);
       setRefundBookingId("");
       setRefundReason("");
       setRefundNotes("");
       setRefundAmount("");
+      setRefundMethod("A");
+      setRefundPercent("100");
       loadFinanceData();
     } catch (err: any) {
       alert(err.message || "Failed to process refund");
@@ -539,7 +577,11 @@ export default function AdminPortalPage() {
     }
     let cancelled = false;
     setRefundPreviewError(null);
-    api.getAdminRefundPreview(refundBookingId)
+    const pct = refundMethod === "B" ? 100 : Math.floor(Number(refundPercent) || 100);
+    api.getAdminRefundPreview(refundBookingId, {
+      method: refundMethod,
+      percent: pct,
+    })
       .then((preview) => {
         if (!cancelled) setRefundPreview(preview);
       })
@@ -552,7 +594,7 @@ export default function AdminPortalPage() {
     return () => {
       cancelled = true;
     };
-  }, [showRefundModal, refundBookingId]);
+  }, [showRefundModal, refundBookingId, refundMethod, refundPercent]);
 
   // ── Open Split-View Workspace ──
   const openHostSplitView = async (host: any) => {
@@ -739,14 +781,31 @@ export default function AdminPortalPage() {
   };
 
   const handleSuspendProperty = async (id: string) => {
+    const reason = window.prompt("Optional reason for suspending this listing:", "") || undefined;
     setActionLoading(id);
     try {
-      const res = await api.suspendProperty(id);
+      const res = await api.suspendProperty(id, reason);
       setActionFeedback(res.message || "Property listing suspended.");
       setSelectedProperty(null);
       await loadAdminData(true);
     } catch (err: any) {
       alert(err.message || "Suspension failed");
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleRejectProperty = async (id: string) => {
+    const reason = window.prompt("Rejection reason (shown to host):", "");
+    if (reason === null) return;
+    setActionLoading(id);
+    try {
+      const res = await api.rejectProperty(id, reason.trim() || "Listing requires revisions.");
+      setActionFeedback(res.message || "Property listing rejected.");
+      setSelectedProperty(null);
+      await loadAdminData(true);
+    } catch (err: any) {
+      alert(err.message || "Rejection failed");
     } finally {
       setActionLoading(null);
     }
@@ -1121,6 +1180,14 @@ export default function AdminPortalPage() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-display text-2xl text-[#171717] tracking-tight font-normal">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/brand/ile-logo.png"
+                    alt="Ilé"
+                    width={30}
+                    height={30}
+                    className="h-8 w-8 rounded-md object-contain bg-white inline-block mr-2 align-middle"
+                  />
                   Ilé
                 </span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#EDF5F2] text-[#0B5D45] border border-[#0B5D45]/20">
@@ -1140,115 +1207,145 @@ export default function AdminPortalPage() {
             </button>
           </div>
 
-          {/* Navigation Items (Accent Line for Active Route, No Flat Background Fills) */}
-          <nav className="p-3 space-y-1 text-xs">
-            {/* Dashboard */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveModule("dashboard");
-                setIsMobileSidebarOpen(false);
-              }}
-              className={`w-full flex items-center justify-between py-2.5 transition-colors cursor-pointer rounded-r-lg ${
-                activeModule === "dashboard"
-                  ? "border-l-2 border-[#0B5D45] text-[#0B5D45] bg-[#EDF3F0]/60 font-semibold pl-3"
-                  : "border-l-2 border-transparent text-[#6B6B67] hover:text-[#171717] hover:bg-[#FAFAF8] pl-3"
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <LayoutDashboard size={16} className={activeModule === "dashboard" ? "text-[#0B5D45]" : ""} />
-                <span>Dashboard</span>
-              </div>
-            </button>
+          {/* Grouped sidebar: Overview · People & listings · Money · System */}
+          <nav className="p-3 space-y-4 text-xs" aria-label="Admin modules">
+            <div className="space-y-1">
+              <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-[#8B8B86]">
+                Overview
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveModule("dashboard");
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`w-full flex items-center justify-between py-2.5 min-h-[44px] transition-colors cursor-pointer rounded-r-lg ${
+                  activeModule === "dashboard"
+                    ? "border-l-2 border-[#0B5D45] text-[#0B5D45] bg-[#EDF3F0]/60 font-semibold pl-3"
+                    : "border-l-2 border-transparent text-[#6B6B67] hover:text-[#171717] hover:bg-[#FAFAF8] pl-3"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <LayoutDashboard size={16} className={activeModule === "dashboard" ? "text-[#0B5D45]" : ""} aria-hidden="true" />
+                  <span>Dashboard</span>
+                </div>
+              </button>
+            </div>
 
-            {/* Compliance & KYC */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveModule("compliance");
-                setIsMobileSidebarOpen(false);
-              }}
-              className={`w-full flex items-center justify-between py-2.5 transition-colors cursor-pointer rounded-r-lg ${
-                activeModule === "compliance"
-                  ? "border-l-2 border-[#0B5D45] text-[#0B5D45] bg-[#EDF3F0]/60 font-semibold pl-3"
-                  : "border-l-2 border-transparent text-[#6B6B67] hover:text-[#171717] hover:bg-[#FAFAF8] pl-3"
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <ShieldCheck size={16} className={activeModule === "compliance" ? "text-[#0B5D45]" : ""} />
-                <span>Hosts &amp; KYC</span>
-              </div>
-              {underReviewCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                  {underReviewCount}
+            <div className="space-y-1">
+              <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-[#8B8B86]">
+                People &amp; listings
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveModule("compliance");
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`w-full flex items-center justify-between py-2.5 min-h-[44px] transition-colors cursor-pointer rounded-r-lg ${
+                  activeModule === "compliance"
+                    ? "border-l-2 border-[#0B5D45] text-[#0B5D45] bg-[#EDF3F0]/60 font-semibold pl-3"
+                    : "border-l-2 border-transparent text-[#6B6B67] hover:text-[#171717] hover:bg-[#FAFAF8] pl-3"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <ShieldCheck size={16} className={activeModule === "compliance" ? "text-[#0B5D45]" : ""} aria-hidden="true" />
+                  <span>Hosts &amp; KYC</span>
+                </div>
+                {underReviewCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                    {underReviewCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveModule("properties");
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`w-full flex items-center justify-between py-2.5 min-h-[44px] transition-colors cursor-pointer rounded-r-lg ${
+                  activeModule === "properties"
+                    ? "border-l-2 border-[#0B5D45] text-[#0B5D45] bg-[#EDF3F0]/60 font-semibold pl-3"
+                    : "border-l-2 border-transparent text-[#6B6B67] hover:text-[#171717] hover:bg-[#FAFAF8] pl-3"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Building size={16} className={activeModule === "properties" ? "text-[#0B5D45]" : ""} aria-hidden="true" />
+                  <span>Properties</span>
+                </div>
+                {pendingListingsCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                    {pendingListingsCount}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-[#8B8B86]">
+                Money
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveModule("financials");
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`w-full flex items-center justify-between py-2.5 min-h-[44px] transition-colors cursor-pointer rounded-r-lg ${
+                  activeModule === "financials"
+                    ? "border-l-2 border-[#0B5D45] text-[#0B5D45] bg-[#EDF3F0]/60 font-semibold pl-3"
+                    : "border-l-2 border-transparent text-[#6B6B67] hover:text-[#171717] hover:bg-[#FAFAF8] pl-3"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <CreditCard size={16} className={activeModule === "financials" ? "text-[#0B5D45]" : ""} aria-hidden="true" />
+                  <span>Financials</span>
+                </div>
+                <span className="text-[10px] text-[#6B6B67] tabular-nums">
+                  {bookings.length}
                 </span>
-              )}
-            </button>
+              </button>
+            </div>
 
-            {/* Properties */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveModule("properties");
-                setIsMobileSidebarOpen(false);
-              }}
-              className={`w-full flex items-center justify-between py-2.5 transition-colors cursor-pointer rounded-r-lg ${
-                activeModule === "properties"
-                  ? "border-l-2 border-[#0B5D45] text-[#0B5D45] bg-[#EDF3F0]/60 font-semibold pl-3"
-                  : "border-l-2 border-transparent text-[#6B6B67] hover:text-[#171717] hover:bg-[#FAFAF8] pl-3"
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <Building size={16} className={activeModule === "properties" ? "text-[#0B5D45]" : ""} />
-                <span>Properties</span>
-              </div>
-              {pendingListingsCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                  {pendingListingsCount}
-                </span>
-              )}
-            </button>
-
-            {/* Financials */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveModule("financials");
-                setIsMobileSidebarOpen(false);
-              }}
-              className={`w-full flex items-center justify-between py-2.5 transition-colors cursor-pointer rounded-r-lg ${
-                activeModule === "financials"
-                  ? "border-l-2 border-[#0B5D45] text-[#0B5D45] bg-[#EDF3F0]/60 font-semibold pl-3"
-                  : "border-l-2 border-transparent text-[#6B6B67] hover:text-[#171717] hover:bg-[#FAFAF8] pl-3"
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <CreditCard size={16} className={activeModule === "financials" ? "text-[#0B5D45]" : ""} />
-                <span>Financials</span>
-              </div>
-              <span className="text-[10px] text-[#6B6B67] tabular-nums font-mono">
-                {bookings.length}
-              </span>
-            </button>
-
-            {/* Security & System */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveModule("security");
-                setIsMobileSidebarOpen(false);
-              }}
-              className={`w-full flex items-center justify-between py-2.5 transition-colors cursor-pointer rounded-r-lg ${
-                activeModule === "security"
-                  ? "border-l-2 border-[#0B5D45] text-[#0B5D45] bg-[#EDF3F0]/60 font-semibold pl-3"
-                  : "border-l-2 border-transparent text-[#6B6B67] hover:text-[#171717] hover:bg-[#FAFAF8] pl-3"
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <Lock size={16} className={activeModule === "security" ? "text-[#0B5D45]" : ""} />
-                <span>Security &amp; System</span>
-              </div>
-            </button>
+            <div className="space-y-1">
+              <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-[#8B8B86]">
+                System
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveModule("security");
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`w-full flex items-center justify-between py-2.5 min-h-[44px] transition-colors cursor-pointer rounded-r-lg ${
+                  activeModule === "security"
+                    ? "border-l-2 border-[#0B5D45] text-[#0B5D45] bg-[#EDF3F0]/60 font-semibold pl-3"
+                    : "border-l-2 border-transparent text-[#6B6B67] hover:text-[#171717] hover:bg-[#FAFAF8] pl-3"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Lock size={16} className={activeModule === "security" ? "text-[#0B5D45]" : ""} aria-hidden="true" />
+                  <span>Security &amp; audit</span>
+                </div>
+              </button>
+              <Link
+                href="/admin/support"
+                onClick={() => setIsMobileSidebarOpen(false)}
+                className="w-full flex items-center gap-3 py-2.5 min-h-[44px] pl-3 border-l-2 border-transparent text-[#6B6B67] hover:text-[#171717] hover:bg-[#FAFAF8] rounded-r-lg transition-colors"
+              >
+                <HelpCircle size={16} aria-hidden="true" />
+                <span>Support inbox</span>
+              </Link>
+              <Link
+                href="/admin/campaigns"
+                onClick={() => setIsMobileSidebarOpen(false)}
+                className="w-full flex items-center gap-3 py-2.5 min-h-[44px] pl-3 border-l-2 border-transparent text-[#6B6B67] hover:text-[#171717] hover:bg-[#FAFAF8] rounded-r-lg transition-colors"
+              >
+                <Bell size={16} aria-hidden="true" />
+                <span>Campaigns</span>
+              </Link>
+            </div>
           </nav>
         </div>
 
@@ -1666,7 +1763,7 @@ export default function AdminPortalPage() {
 
               {/* High-Density DataGrid Table */}
               <div className="bg-surface rounded-2xl border border-border shadow-xs overflow-hidden max-h-[72vh] flex flex-col">
-                <div className="overflow-x-auto overflow-y-auto flex-1">
+                <div className="ile-table-scroll overflow-y-auto flex-1">
                   <table className="w-full text-left text-xs divide-y divide-border">
                     {/* Sticky Table Header */}
                     <thead className="sticky top-0 z-10 bg-surface text-[11px] font-bold uppercase tracking-wider text-primary-muted border-b border-border shadow-xs">
@@ -2163,7 +2260,7 @@ export default function AdminPortalPage() {
               )}
 
               {/* Sub-tab Navigation */}
-              <div className="flex border-b border-border gap-6 sm:gap-8 overflow-x-auto">
+              <div className="flex border-b border-border gap-4 sm:gap-6 overflow-x-auto pb-px -mx-1 px-1 scrollbar-thin" role="tablist" aria-label="Finance sections">
                 {[
                   { id: "overview", label: "Overview", icon: LayoutDashboard },
                   { id: "transactions", label: `Transactions (${bookings.length})`, icon: CreditCard },
@@ -2481,19 +2578,33 @@ export default function AdminPortalPage() {
                         <span className="text-[11px] font-bold uppercase tracking-widest text-emerald-200">
                           Live Paystack Transfer Balance
                         </span>
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className={`w-2 h-2 rounded-full animate-pulse ${paystackBalance?.error ? "bg-red-400" : "bg-emerald-400"}`} />
                       </div>
                       <div className="flex items-baseline gap-3">
                         <span className="text-3xl font-extrabold tracking-tight tabular-nums">
-                          {paystackBalance ? formatNaira(paystackBalance.balanceNaira) : "₦0.00"}
+                          {paystackBalance
+                            ? paystackBalance.error && paystackBalance.balanceNaira === 0
+                              ? "₦0.00"
+                              : formatNaira(paystackBalance.balanceNaira)
+                            : "—"}
                         </span>
                         <span className="text-xs text-emerald-200">
-                          {paystackBalance?.currency || "NGN"} Available for Automated Host Payouts
+                          {paystackBalance?.currency || "NGN"} in Paystack Merchant Account
                         </span>
                       </div>
-                      <p className="text-xs text-emerald-100/80">
-                        Funds dedicated to host settlement disbursements via Paystack Transfers API.
-                      </p>
+                      {paystackBalance?.error ? (
+                        <p className="text-xs text-red-300 font-medium">
+                          ⚠ {paystackBalance.error}
+                        </p>
+                      ) : paystackBalance?.balanceNaira === 0 ? (
+                        <p className="text-xs text-amber-300">
+                          ⚠ Paystack balance is ₦0. Fund your Paystack account to enable automated payouts.
+                        </p>
+                      ) : (
+                        <p className="text-xs text-emerald-100/80">
+                          Funds available for automated host settlement disbursements via Paystack Transfers API.
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 self-stretch md:self-auto">
@@ -2576,7 +2687,7 @@ export default function AdminPortalPage() {
                       </button>
                     </div>
 
-                    <div className="overflow-x-auto">
+                    <div className="ile-table-scroll">
                       <table className="min-w-[700px] w-full text-left text-xs divide-y divide-border">
                         <thead className="bg-surface text-[11px] font-bold uppercase tracking-wider text-primary-muted">
                           <tr>
@@ -2796,7 +2907,7 @@ export default function AdminPortalPage() {
 
                   {/* Transactions Table */}
                   <div className="bg-surface rounded-2xl border border-border overflow-hidden shadow-xs">
-                    <div className="overflow-x-auto">
+                    <div className="ile-table-scroll">
                       <table className="w-full text-left text-xs divide-y divide-border min-w-[750px]">
                         <thead className="bg-surface sticky top-0 z-10 text-[11px] font-bold uppercase tracking-wider text-primary-muted border-b border-border shadow-xs">
                           <tr>
@@ -2986,7 +3097,7 @@ export default function AdminPortalPage() {
 
                   {/* Payout Queue Table */}
                   <div className="bg-surface rounded-2xl border border-border overflow-hidden shadow-xs">
-                    <div className="overflow-x-auto">
+                    <div className="ile-table-scroll">
                       <table className="w-full text-left text-xs divide-y divide-border min-w-[750px]">
                         <thead className="bg-surface sticky top-0 z-10 text-[11px] font-bold uppercase tracking-wider text-primary-muted border-b border-border shadow-xs">
                           <tr>
@@ -3192,7 +3303,7 @@ export default function AdminPortalPage() {
                     <div>
                       <span className="font-bold text-primary">Paystack Direct Reversal System: </span>
                       <span className="text-primary-secondary">
-                        Only an admin can execute a refund. Funds come from the commission account (1040). If that balance is short, execution stops and shows the shortfall. Host wallets are not debited, and the booking status is not changed.
+                        Only an admin can execute a refund. Unpaid host entitlements are recovered first; account 1040 funds the Ilé slice only. A short Ilé-slice balance stops execution and shows the shortfall. PAID host payouts are never clawed back automatically.
                       </span>
                     </div>
                   </div>
@@ -3212,7 +3323,7 @@ export default function AdminPortalPage() {
                       </button>
                     </div>
 
-                    <div className="overflow-x-auto">
+                    <div className="ile-table-scroll">
                       <table className="w-full text-left text-xs divide-y divide-border min-w-[750px]">
                         <thead className="bg-surface sticky top-0 z-10 text-[11px] font-bold uppercase tracking-wider text-primary-muted border-b border-border shadow-xs">
                           <tr>
@@ -3301,7 +3412,7 @@ export default function AdminPortalPage() {
                   </div>
 
                   <div className="bg-surface rounded-2xl border border-border overflow-hidden shadow-xs">
-                    <div className="overflow-x-auto">
+                    <div className="ile-table-scroll">
                       <table className="w-full text-left text-xs divide-y divide-border min-w-[750px]">
                         <thead className="bg-surface sticky top-0 z-10 text-[11px] font-bold uppercase tracking-wider text-primary-muted border-b border-border shadow-xs">
                           <tr>
@@ -4396,7 +4507,7 @@ export default function AdminPortalPage() {
                 </div>
 
                 <div className="bg-surface rounded-2xl border border-border overflow-hidden shadow-xs">
-                  <div className="overflow-x-auto">
+                  <div className="ile-table-scroll">
                     <table className="w-full text-left text-xs divide-y divide-border min-w-[750px]">
                       <thead className="bg-surface text-[11px] font-bold uppercase tracking-wider text-primary-muted border-b border-border shadow-xs">
                         <tr>
@@ -4709,6 +4820,15 @@ export default function AdminPortalPage() {
                     className="px-4 py-2 bg-accent hover:bg-accent-hover text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
                   >
                     Approve &amp; Publish
+                  </button>
+                )}
+                {selectedProperty.status !== "REJECTED" && selectedProperty.status !== "PUBLISHED" && (
+                  <button
+                    type="button"
+                    onClick={() => handleRejectProperty(selectedProperty.id)}
+                    className="px-4 py-2 bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Reject Listing
                   </button>
                 )}
                 {selectedProperty.status === "PUBLISHED" && (
@@ -5235,7 +5355,7 @@ export default function AdminPortalPage() {
             <div className="p-3 bg-surface-muted rounded-2xl text-[11px] text-primary flex items-start gap-2 border border-border">
               <Receipt size={15} className="text-accent shrink-0 mt-0.5" />
               <span>
-                <strong>Commission-funded refund:</strong> Funds come only from commission account 1040. A short balance stops the refund and shows the shortfall. Host wallets are not debited, and this action does not cancel or revive the booking. Success is recorded only after Paystack confirms.
+                <strong>Preview is not a completed refund.</strong> Guest refund uses REF-A/B/C. Unpaid host entitlements are recovered first; account 1040 funds the Ilé slice only (not the full accommodation). Success is recorded only after Paystack confirms. PAID host payouts are never clawed back automatically.
               </span>
             </div>
 
@@ -5315,25 +5435,84 @@ export default function AdminPortalPage() {
                 <p className="text-xs text-rose-700" role="alert">{refundPreviewError}</p>
               )}
               {refundPreview && (() => {
-                const typed = refundAmount.trim() ? Math.floor(Number(refundAmount)) : refundPreview.refundable;
+                const calculated = refundPreview.calculatedRefundAmount ?? refundPreview.refundAmount ?? 0;
+                const typed = refundAmount.trim() ? Math.floor(Number(refundAmount)) : calculated;
                 const amount = Number.isFinite(typed) ? typed : 0;
-                const overRefundable = amount > refundPreview.refundable;
-                const shortfall = Math.max(0, amount - (refundPreview.commissionAvailable || 0));
-                const insufficient = shortfall > 0;
+                const overRefundable = amount > (refundPreview.remainingRefundableBalance ?? refundPreview.refundable ?? 0);
+                const ileSlice = refundPreview.ileFundedAmount ?? refundPreview.fundedByIle ?? 0;
+                const shortfall = Math.max(0, ileSlice - (refundPreview.commissionAvailable || 0));
+                const insufficient = shortfall > 0 && ileSlice > 0;
                 return (
-                  <div className="p-4 bg-surface-muted rounded-2xl border border-border space-y-2 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-primary-muted">Original verified payment</span>
-                      <span className="font-semibold text-primary tabular-nums">{formatNaira(refundPreview.originalPayment || 0)}</span>
+                  <div className="p-4 bg-surface-muted rounded-[10px] border border-border space-y-3 text-xs">
+                    <div className="space-y-1">
+                      <p className="text-[10px] uppercase tracking-wider text-[var(--status-warning-text)] font-bold">
+                        Preview only — nothing has been refunded yet
+                      </p>
+                      <p className="text-[11px] text-primary-secondary leading-relaxed">
+                        Figures come from the server calculator. Approving still requires a separate confirm step.
+                      </p>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-primary-muted">Remaining refundable</span>
-                      <span className="font-semibold text-primary tabular-nums">{formatNaira(refundPreview.refundable || 0)}</span>
+                    <div className="space-y-2">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-primary-muted">Original payment</p>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-primary-muted">Accommodation</span>
+                        <span className="font-semibold tabular-nums">{formatNaira(refundPreview.originalAccommodation || 0)}</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-primary-muted">Ilé platform fees</span>
+                        <span className="font-semibold tabular-nums">{formatNaira(refundPreview.originalIleFees || 0)}</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-primary-muted">Payment processor fee</span>
+                        <span className="font-semibold tabular-nums">{formatNaira(refundPreview.actualPaystackFee || 0)}</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-primary-muted">Guest paid total</span>
+                        <span className="font-semibold tabular-nums">{formatNaira(refundPreview.originalAmountPaidByGuest || refundPreview.originalPayment || 0)}</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-primary-muted">Still refundable</span>
+                        <span className="font-semibold tabular-nums">{formatNaira(refundPreview.remainingRefundableBalance ?? refundPreview.refundable ?? 0)}</span>
+                      </div>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-primary-muted">Commission available (1040)</span>
-                      <span className="font-semibold text-primary tabular-nums">{formatNaira(refundPreview.commissionAvailable || 0)}</span>
+                    <div className="pt-2 border-t border-border space-y-2">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-primary-muted">This request</p>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-primary-muted">Method / share</span>
+                        <span className="font-semibold">REF-{refundPreview.selectedRefundMethod || refundMethod} · {refundPreview.applicablePercentage ?? refundPercent}%</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-primary-muted">Calculation base</span>
+                        <span className="tabular-nums">{formatNaira(refundPreview.calculationBase || 0)}</span>
+                      </div>
+                      <p className="text-[11px] text-primary-secondary">{refundPreview.formulaLabel}</p>
                     </div>
+                    <div className="pt-2 border-t border-border space-y-2">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-primary-muted">Funding split</p>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-primary-muted">Refundable to guest</span>
+                        <span className="font-bold text-primary tabular-nums">{formatNaira(refundPreview.refundableToGuest ?? amount)}</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-primary-muted">Recoverable from host ({refundPreview.hostEntitlementStatus || "—"})</span>
+                        <span className="tabular-nums">{formatNaira((refundPreview.recoverableFromHost ?? refundPreview.hostRecoveryAmount) || 0)}</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-primary-muted">Funded by Ilé (platform slice)</span>
+                        <span className="tabular-nums">{formatNaira(ileSlice)}</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-primary-muted">Awaiting provider confirmation</span>
+                        <span className="tabular-nums">{formatNaira(refundPreview.awaitingProviderConfirmation ?? amount)}</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="text-primary-muted">Platform slice capacity</span>
+                        <span className="tabular-nums">{formatNaira(refundPreview.commissionAvailable || 0)}</span>
+                      </div>
+                    </div>
+                    {refundPreview.cancellationPolicySnapshot && (
+                      <p className="text-[11px] text-secondary">Policy snapshot: {refundPreview.cancellationPolicySnapshot}{refundPreview.policyWindowLabel ? ` · ${refundPreview.policyWindowLabel}` : ""}</p>
+                    )}
                     <div className="pt-2 border-t border-border">
                       <p className="font-bold text-primary uppercase text-[11px] mb-1">Prior refunds</p>
                       {(refundPreview.priorRefunds || []).length === 0 ? (
@@ -5349,21 +5528,17 @@ export default function AdminPortalPage() {
                         </ul>
                       )}
                     </div>
-                    <div className="pt-2 border-t border-border flex justify-between items-center">
-                      <span className="font-bold text-primary uppercase text-[11px]">Amount from commission 1040</span>
-                      <span className="text-lg font-bold text-blue-900 tabular-nums">{formatNaira(amount)}</span>
-                    </div>
                     {refundPreview.blockReason && (
                       <p className="text-rose-800 bg-rose-50 border border-rose-200 rounded-xl p-2" role="alert">{refundPreview.blockReason}</p>
-                    )}
-                    {insufficient && (
-                      <p className="text-rose-800 bg-rose-50 border border-rose-200 rounded-xl p-2" role="alert">
-                        Insufficient commission funds. Shortfall {formatNaira(shortfall)}. This refund stays blocked. Host wallets are not used.
-                      </p>
                     )}
                     {overRefundable && (
                       <p className="text-rose-800 bg-rose-50 border border-rose-200 rounded-xl p-2" role="alert">
                         That amount is above the remaining refundable payment.
+                      </p>
+                    )}
+                    {insufficient && (
+                      <p className="text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-2" role="status">
+                        Ilé 1040 slice shortfall {formatNaira(shortfall)} (slice {formatNaira(ileSlice)}). Host recovery is applied first at execute.
                       </p>
                     )}
                   </div>
@@ -5371,8 +5546,41 @@ export default function AdminPortalPage() {
               })()}
 
               <div>
+                <label htmlFor="refund-method" className="block text-[11px] font-bold uppercase tracking-wider text-primary mb-1">
+                  Refund method
+                </label>
+                <select
+                  id="refund-method"
+                  value={refundMethod}
+                  onChange={(e) => setRefundMethod(e.target.value as "A" | "B" | "C")}
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-surface text-primary text-xs focus:outline-none focus:border-accent"
+                  aria-label="Refund method A B or C"
+                >
+                  <option value="A">A — % of accommodation + Ilé fees (excl. Paystack)</option>
+                  <option value="B">B — Full guest payment including Paystack</option>
+                  <option value="C">C — % of accommodation only (cancellation policy)</option>
+                </select>
+              </div>
+              {refundMethod !== "B" && (
+                <div>
+                  <label htmlFor="refund-percent" className="block text-[11px] font-bold uppercase tracking-wider text-primary mb-1">
+                    Percent
+                  </label>
+                  <input
+                    id="refund-percent"
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={refundPercent}
+                    onChange={(e) => setRefundPercent(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-border bg-surface text-primary text-xs focus:outline-none focus:border-accent"
+                  />
+                </div>
+              )}
+
+              <div>
                 <label htmlFor="refund-amount" className="block text-[11px] font-bold uppercase tracking-wider text-primary mb-1">
-                  Amount (NGN, optional)
+                  Amount (NGN, optional override)
                 </label>
                 <input
                   id="refund-amount"
@@ -5427,7 +5635,7 @@ export default function AdminPortalPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isProcessingRefund || !refundBookingId || !refundPreview?.executable || (refundAmount.trim() ? Math.floor(Number(refundAmount)) > (refundPreview?.refundable || 0) || Math.floor(Number(refundAmount)) > (refundPreview?.commissionAvailable || 0) : (refundPreview?.refundable || 0) > (refundPreview?.commissionAvailable || 0))}
+                  disabled={isProcessingRefund || !refundBookingId || !refundPreview?.executable || (refundAmount.trim() ? Math.floor(Number(refundAmount)) > (refundPreview?.refundable || 0) : false)}
                   className="px-5 py-2 bg-accent hover:bg-accent-hover text-white text-xs font-semibold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs"
                 >
                   {isProcessingRefund ? (

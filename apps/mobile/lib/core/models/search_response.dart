@@ -55,11 +55,20 @@ class SearchResponse {
           (resolved['name'] as String?) ??
           (resolved['city'] as String?);
     }
+    final List<IleProperty> properties = <IleProperty>[];
+    for (final dynamic item in raw) {
+      if (item is! Map) continue;
+      try {
+        final IleProperty property =
+            IleProperty.fromJson(Map<String, dynamic>.from(item));
+        if (property.id.isEmpty) continue;
+        properties.add(property);
+      } catch (_) {
+        continue;
+      }
+    }
     return SearchResponse(
-      properties: raw
-          .whereType<Map<String, dynamic>>()
-          .map(IleProperty.fromJson)
-          .toList(),
+      properties: properties,
       pagination: SearchPagination.fromJson(
         json['pagination'] as Map<String, dynamic>?,
       ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -50,7 +51,7 @@ class _MapSearchScreenState extends State<MapSearchScreen> {
             lng: session.lng,
             checkIn: session.checkIn,
             checkOut: session.checkOut,
-            guests: session.guests,
+            guests: session.guestsExplicitlySet ? session.guests : null,
             type: session.propertyType,
             bedrooms: session.bedrooms,
             minPrice: session.minPrice,
@@ -76,10 +77,13 @@ class _MapSearchScreenState extends State<MapSearchScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: EditorialColors.background,
+        foregroundColor: EditorialColors.ink,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: const IleCircularBackButton(),
-        title: Text('Map search', style: AppTypography.cardTitle),
+        title: Text('Nearby stays', style: AppTypography.screenTitle),
       ),
       body: _isLoading
           ? ListView.builder(
@@ -128,9 +132,10 @@ class _MapSearchScreenState extends State<MapSearchScreen> {
                             [
                               p.locationLabel,
                               if (p.distanceKm != null)
-                                '${p.distanceKm} km',
-                              '≈ ${p.latitude.toStringAsFixed(3)}, ${p.longitude.toStringAsFixed(3)} (offset)',
+                                '${p.distanceKm} km away',
                             ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: AppTypography.caption,
                           ),
                           trailing: Text(

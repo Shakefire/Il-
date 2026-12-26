@@ -23,6 +23,14 @@ function statusOf(err: unknown): number | null {
   return null
 }
 
+function codeOf(err: unknown): string | null {
+  if (typeof err === "object" && err && "code" in err) {
+    const code = (err as { code?: unknown }).code
+    if (typeof code === "string" && code) return code
+  }
+  return null
+}
+
 /**
  * Concise guest-facing error titles. Does not invent fees or statuses.
  */
@@ -45,10 +53,50 @@ export function guestFlowError(err: unknown, surface: GuestFlowSurface = "generi
     }
   }
 
-  if (status === 401 || status === 403 || lower.includes("authentication") || lower.includes("sign in")) {
+  const code = codeOf(err)
+
+  // 401 only — not authenticated / expired session. Do NOT treat 403 as sign-in.
+  if (
+    status === 401 ||
+    code === "AUTH_REQUIRED" ||
+    code === "SESSION_INVALID" ||
+    (status == null &&
+      (lower.includes("unauthorized") ||
+        lower.includes("please log in") ||
+        (lower.includes("sign in") &&
+          !lower.includes("verification") &&
+          !lower.includes("forbidden"))))
+  ) {
+    const expired =
+      code === "SESSION_INVALID" || lower.includes("expired") || lower.includes("session")
     return {
-      title: "Authentication required",
-      message: "Sign in to continue. Public stays stay browsable without an account.",
+      title: expired ? "Session expired" : "Sign in required",
+      message: expired
+        ? "Your session expired. Sign in again to continue your booking or host tasks."
+        : "Sign in to continue. Public stays stay browsable without an account.",
+    }
+  }
+
+  if (status === 403 || code === "FORBIDDEN" || lower.includes("forbidden")) {
+    return {
+      title: forbiddenTitle(lower),
+      message:
+        raw ||
+        "You are signed in but do not have permission for this booking, listing, or host action.",
+    }
+  }
+
+  if (status === 404 || code === "NOT_FOUND") {
+    return {
+      title: "Not found",
+      message: raw || "We couldn't find that booking, listing, or notification.",
+    }
+  }
+
+  if (status === 409 || code === "CONFLICT") {
+    return {
+      title: "Cannot update right now",
+      message: raw || "That booking or listing cannot be updated in its current state.",
     }
   }
 
@@ -127,4 +175,28 @@ export function guestFlowError(err: unknown, surface: GuestFlowSurface = "generi
     title: "Unexpected error",
     message: raw || "Something went wrong. Try again.",
   }
+}
+
+/** Classify authenticated-but-restricted (403) without sending users to login. */
+function forbiddenTitle(lower: string): string {
+  if (
+    lower.includes("reject") ||
+    lower.includes("needs more info") ||
+    lower.includes("more information")
+  ) {
+    return "Verification needs attention"
+  }
+  if (
+    lower.includes("under review") ||
+    lower.includes("await") ||
+    lower.includes("pending") ||
+    lower.includes("must be approved") ||
+    lower.includes("verification")
+  ) {
+    return "Verification required"
+  }
+  if (lower.includes("suspend")) {
+    return "Listing unavailable"
+  }
+  return "Permission denied"
 }

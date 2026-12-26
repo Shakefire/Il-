@@ -70,7 +70,7 @@ enum _DateFocus { checkIn, checkOut }
 class _LuxuryDateRangeSheetState extends State<LuxuryDateRangeSheet> {
   static const Color _pastInk = Color(0xFFC5C1B8);
   static const Color _placeholderInk = Color(0xFFA09D95);
-  static const Color _headerGlass = Color(0xEBFAF8F5);
+  static const Color _headerGlass = Color(0xEBFAFAF8);
   static const Color _footerGlass = Color(0xF0FFFFFF);
   static const Color _disabledCta = Color(0xFFEAE6DF);
   static const Color _disabledCtaInk = Color(0xFF9E9A90);
@@ -505,14 +505,14 @@ class _StickyHeader extends StatelessWidget {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   children: [
-                    _QuickPill(label: '⚡ Tonight', onTap: onTonight),
+                    _QuickPill(label: 'Tonight', onTap: onTonight),
                     const SizedBox(width: 8),
-                    _QuickPill(label: '✦ This Weekend', onTap: onWeekend),
+                    _QuickPill(label: 'This Weekend', onTap: onWeekend),
                     const SizedBox(width: 8),
                     _QuickPill(label: '3 Nights', onTap: onThreeNights),
                     const SizedBox(width: 8),
                     _QuickPill(
-                      label: 'Full Week • -10%',
+                      label: 'Full Week',
                       onTap: onFullWeek,
                       goldBorder: true,
                     ),
@@ -596,7 +596,7 @@ class _StickyFooter extends StatelessWidget {
             ),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x0F073B2E),
+                color: Color(0x0F0B5D45),
                 blurRadius: 24,
                 offset: Offset(0, -8),
               ),
@@ -661,7 +661,7 @@ class _StickyFooter extends StatelessWidget {
                     color: canApply ? EditorialColors.brand : disabledCta,
                     borderRadius: AppRadius.pillAll,
                     elevation: canApply ? 0 : 0,
-                    shadowColor: const Color(0x38073B2E),
+                    shadowColor: const Color(0x380B5D45),
                     child: InkWell(
                       onTap: canApply ? onApply : null,
                       borderRadius: AppRadius.pillAll,
@@ -676,7 +676,7 @@ class _StickyFooter extends StatelessWidget {
                                 borderRadius: AppRadius.pillAll,
                                 boxShadow: const [
                                   BoxShadow(
-                                    color: Color(0x38073B2E),
+                                    color: Color(0x380B5D45),
                                     blurRadius: 20,
                                     offset: Offset(0, 8),
                                   ),
@@ -1193,7 +1193,7 @@ class _DayCell extends StatelessWidget {
                 boxShadow: isEndpoint
                     ? const [
                         BoxShadow(
-                          color: Color(0x40073B2E),
+                          color: Color(0x400B5D45),
                           blurRadius: 12,
                           offset: Offset(0, 4),
                         ),

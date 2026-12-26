@@ -12,6 +12,7 @@ import '../../core/api/ile_api.dart';
 import '../../core/constants/app_routes.dart';
 import '../../core/host_messages.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/widgets/editorial_chrome.dart';
 import '../../shared/widgets/ile_button.dart';
 import '../../shared/widgets/ile_empty_state.dart';
 import '../../shared/widgets/ile_error_state.dart';
@@ -19,7 +20,12 @@ import '../../shared/widgets/ile_loading_indicator.dart';
 import 'host_chrome.dart';
 
 class HostReservationsScreen extends StatefulWidget {
-  const HostReservationsScreen({super.key});
+  const HostReservationsScreen({
+    super.key,
+    this.showBack = false,
+  });
+
+  final bool showBack;
 
   @override
   State<HostReservationsScreen> createState() => _HostReservationsScreenState();
@@ -126,6 +132,16 @@ class _HostReservationsScreenState extends State<HostReservationsScreen>
     return secs > 0 ? secs : 0;
   }
 
+  String _formatRemaining(int totalSecs) {
+    if (totalSecs <= 0) return '0s';
+    final int hours = totalSecs ~/ 3600;
+    final int mins = (totalSecs % 3600) ~/ 60;
+    final int secs = totalSecs % 60;
+    if (hours > 0) return '${hours}h ${mins}m';
+    if (mins > 0) return '${mins}m ${secs.toString().padLeft(2, '0')}s';
+    return '${secs}s';
+  }
+
   Future<void> _accept(String id) async {
     setState(() => _busyId = id);
     try {
@@ -140,6 +156,27 @@ class _HostReservationsScreenState extends State<HostReservationsScreen>
   }
 
   Future<void> _decline(String id) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Decline booking request?'),
+        content: const Text(
+          'The guest will be notified that their request was declined and these dates will remain open.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep request'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Decline'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     setState(() => _busyId = id);
     try {
       await context.read<IleApi>().declineHostBooking(id);
@@ -165,19 +202,29 @@ class _HostReservationsScreenState extends State<HostReservationsScreen>
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const HostChromeAppBar(title: 'Reservations'),
+      appBar: HostChromeAppBar(
+        title: 'Bookings',
+        showBack: widget.showBack,
+      ),
       body: _loading
           ? const Center(child: IleLoadingIndicator())
           : _error != null
               ? IleErrorState(
-                  title: 'Could not load reservations',
+                  title: 'Could not load bookings',
                   message: _error!,
                   onRetry: _load,
                 )
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView(
-                    padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.screenHorizontal,
+                      AppSpacing.screenHorizontal,
+                      AppSpacing.screenHorizontal,
+                      widget.showBack
+                          ? AppSpacing.xxl
+                          : EditorialLayout.dockClearance(context) + 24,
+                    ),
                     children: <Widget>[
                       if (_notice != null)
                         Padding(
@@ -270,13 +317,13 @@ class _HostReservationsScreenState extends State<HostReservationsScreen>
                                     ValueListenableBuilder<DateTime>(
                                       valueListenable: _clockNotifier,
                                       builder: (BuildContext context, DateTime _,
-                                          Widget? __) {
+                                          Widget? _) {
                                         final int liveSecs = _remainingSeconds(
                                           b['hostResponseDeadlineAt']?.toString(),
                                         );
                                         return Text(
                                           liveSecs > 0
-                                              ? 'Respond in ${liveSecs}s'
+                                              ? 'Respond in ${_formatRemaining(liveSecs)}'
                                               : 'Deadline passed — this request will expire',
                                           style: AppTypography.caption.copyWith(
                                             color: liveSecs > 0

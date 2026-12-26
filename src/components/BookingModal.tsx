@@ -43,6 +43,10 @@ interface BookingModalProps {
     powerPreference?: string
     bedrooms?: number
   }
+  /** Authoritative merchandise total from quote (accommodation after discount). */
+  clientSubmittedTotal?: number
+  quoteDiscountAmount?: number
+  quoteOriginalSubtotal?: number
 }
 
 interface ConfirmedBookingDetails {
@@ -50,13 +54,19 @@ interface ConfirmedBookingDetails {
   reference: string
   totalPrice: number
   contactDetails?: {
-    exactAddress: string
+    propertyName?: string
+    neighborhood?: string
+    city?: string
+    checkIn?: { date?: string; after?: string | null }
+    checkOut?: { date?: string; before?: string | null }
+    arrivalNotes?: string | null
+    checkInInstructions?: string | null
+    exactAddress?: string
     unitNumber?: string
     accessGateCode?: string
-    checkInInstructions?: string
-    hostName: string
-    hostPhone: string
-    hostEmail: string
+    hostName?: string
+    hostPhone?: string
+    hostEmail?: string
   }
 }
 
@@ -87,12 +97,16 @@ export default function BookingModal({
   checkOut,
   guests,
   searchCriteria,
+  clientSubmittedTotal,
+  quoteDiscountAmount = 0,
+  quoteOriginalSubtotal,
 }: BookingModalProps) {
   const { user } = useAuth()
   const [step, setStep] = useState<FlowStep>("review")
   const [guestName, setGuestName] = useState("")
   const [guestEmail, setGuestEmail] = useState("")
   const [guestPhone, setGuestPhone] = useState("")
+  const [specialRequests, setSpecialRequests] = useState("")
   const [isProcessing, setIsProcessing] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [terminalMessage, setTerminalMessage] = useState<string | null>(null)
@@ -110,7 +124,14 @@ export default function BookingModal({
 
   const nights = calculateNights(checkIn, checkOut)
   const minNights = property.minimumNights ?? 1
-  const clientStayCost = property.pricePerNight * nights
+  const clientStayCost =
+    clientSubmittedTotal != null && Number.isFinite(clientSubmittedTotal)
+      ? Math.round(clientSubmittedTotal)
+      : property.pricePerNight * nights
+  const originalStayCost =
+    quoteOriginalSubtotal != null && Number.isFinite(quoteOriginalSubtotal)
+      ? Math.round(quoteOriginalSubtotal)
+      : property.pricePerNight * nights
   const clientProcessingFee = calculatePaystackFee(clientStayCost)
   const clientTotal = clientStayCost + clientProcessingFee
   const displayTotal = serverBooking?.totalPrice ?? serverBooking?.totalAmount ?? clientTotal
@@ -239,14 +260,16 @@ export default function BookingModal({
     const onFocus = () => {
       void refreshBooking()
     }
-    window.addEventListener("focus", onFocus)
-    document.addEventListener("visibilitychange", () => {
+    const onVisibilityChange = () => {
       if (document.visibilityState === "visible") void refreshBooking()
-    })
+    }
+    window.addEventListener("focus", onFocus)
+    document.addEventListener("visibilitychange", onVisibilityChange)
 
     return () => {
       window.clearInterval(id)
       window.removeEventListener("focus", onFocus)
+      document.removeEventListener("visibilitychange", onVisibilityChange)
     }
   }, [isOpen, step, serverBooking?.id, refreshBooking])
 
@@ -311,6 +334,8 @@ export default function BookingModal({
         guestCount: guests,
         checkInDate: checkIn,
         checkOutDate: checkOut,
+        ...(specialRequests.trim() ? { specialRequests: specialRequests.trim() } : {}),
+        clientSubmittedTotal: clientStayCost,
       })
 
       const booking = res.booking
@@ -395,10 +420,16 @@ export default function BookingModal({
         totalPrice: booking.totalAmount || serverBooking.totalPrice || displayTotal,
         contactDetails: contact
           ? {
+              propertyName: contact.propertyName,
+              neighborhood: contact.neighborhood,
+              city: contact.city,
+              checkIn: contact.checkIn,
+              checkOut: contact.checkOut,
+              arrivalNotes: contact.arrivalNotes || contact.checkInInstructions || null,
+              checkInInstructions: contact.checkInInstructions || contact.arrivalNotes || null,
               exactAddress: contact.exactAddress || contact.address,
               unitNumber: contact.unitNumber,
               accessGateCode: contact.accessGateCode,
-              checkInInstructions: contact.checkInInstructions,
               hostName: contact.hostName || contact.contactName,
               hostPhone: contact.hostPhone || contact.contactPhone,
               hostEmail: contact.hostEmail || contact.contactEmail,
@@ -583,6 +614,16 @@ export default function BookingModal({
                   <span>
                     {formatNaira(property.pricePerNight)} × {nights} nights
                   </span>
+                  <span>{formatNaira(originalStayCost)}</span>
+                </div>
+                {quoteDiscountAmount > 0 && (
+                  <div className="flex justify-between text-[#0B5D45]">
+                    <span>Stay discount</span>
+                    <span>−{formatNaira(quoteDiscountAmount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-[#6B6B67]">
+                  <span>Stay total</span>
                   <span>{formatNaira(clientStayCost)}</span>
                 </div>
                 <div className="flex justify-between text-[#6B6B67]">
@@ -651,6 +692,21 @@ export default function BookingModal({
                     className="flex-1 px-4 py-3 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] focus:border-[#065F46] focus:ring-2 focus:ring-[#065F46]/15 text-[15px] outline-none transition-all"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-[13px] font-medium text-[#171717] mb-1" htmlFor="guest-requests">
+                  Special requests <span className="text-[#8B8B86] font-normal">(optional)</span>
+                </label>
+                <textarea
+                  id="guest-requests"
+                  rows={2}
+                  maxLength={500}
+                  placeholder="Early check-in, arrival time, or notes for the host"
+                  value={specialRequests}
+                  onChange={(e) => setSpecialRequests(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] focus:border-[#065F46] focus:ring-2 focus:ring-[#065F46]/15 text-[14px] outline-none transition-all resize-none"
+                />
               </div>
 
               <div className="pt-4 flex gap-3">
@@ -823,19 +879,61 @@ export default function BookingModal({
                     <Key size={14} />
                     <span>Your Arrival Details</span>
                   </div>
-                  <div className="space-y-2">
-                    <div className="flex items-start gap-2.5">
-                      <MapPin size={16} className="text-[#065F46] shrink-0 mt-0.5" />
-                      <div>
-                        <div className="font-semibold text-[#171717]">Exact Property Address:</div>
-                        <div className="text-[#4A4A45]">
-                          {confirmedData.contactDetails.exactAddress}
-                          {confirmedData.contactDetails.unitNumber
-                            ? `, Unit ${confirmedData.contactDetails.unitNumber}`
-                            : ""}
+                  <div className="space-y-2.5">
+                    {(confirmedData.contactDetails.exactAddress ||
+                      confirmedData.contactDetails.neighborhood ||
+                      confirmedData.contactDetails.city) && (
+                      <div className="flex items-start gap-2.5">
+                        <MapPin size={16} className="text-[#065F46] shrink-0 mt-0.5" />
+                        <div>
+                          <div className="font-semibold text-[#171717]">
+                            {confirmedData.contactDetails.exactAddress ? "Property Address:" : "Stay Location:"}
+                          </div>
+                          <div className="text-[#4A4A45]">
+                            {confirmedData.contactDetails.exactAddress
+                              ? `${confirmedData.contactDetails.exactAddress}${
+                                  confirmedData.contactDetails.unitNumber
+                                    ? `, Unit ${confirmedData.contactDetails.unitNumber}`
+                                    : ""
+                                }`
+                              : [confirmedData.contactDetails.neighborhood, confirmedData.contactDetails.city]
+                                  .filter(Boolean)
+                                  .join(", ")}
+                          </div>
                         </div>
                       </div>
-                    </div>
+                    )}
+                    {(confirmedData.contactDetails.checkIn?.date || confirmedData.contactDetails.checkOut?.date) && (
+                      <div className="text-[13px] text-[#4A4A45] pl-6">
+                        {confirmedData.contactDetails.checkIn?.date && (
+                          <div>
+                            Check-in: <span className="font-medium text-[#171717]">{confirmedData.contactDetails.checkIn.date}</span>
+                            {confirmedData.contactDetails.checkIn.after
+                              ? ` (after ${confirmedData.contactDetails.checkIn.after})`
+                              : ""}
+                          </div>
+                        )}
+                        {confirmedData.contactDetails.checkOut?.date && (
+                          <div>
+                            Check-out: <span className="font-medium text-[#171717]">{confirmedData.contactDetails.checkOut.date}</span>
+                            {confirmedData.contactDetails.checkOut.before
+                              ? ` (before ${confirmedData.contactDetails.checkOut.before})`
+                              : ""}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {(confirmedData.contactDetails.arrivalNotes || confirmedData.contactDetails.checkInInstructions) && (
+                      <div className="flex items-start gap-2.5">
+                        <Key size={16} className="text-[#065F46] shrink-0 mt-0.5" />
+                        <div>
+                          <div className="font-semibold text-[#171717]">Arrival Instructions:</div>
+                          <div className="text-[#4A4A45] whitespace-pre-line">
+                            {confirmedData.contactDetails.arrivalNotes || confirmedData.contactDetails.checkInInstructions}
+                          </div>
+                        </div>
+                      </div>
+                    )}
                     {confirmedData.contactDetails.accessGateCode && (
                       <div className="flex items-start gap-2.5">
                         <Key size={16} className="text-[#065F46] shrink-0 mt-0.5" />
@@ -847,16 +945,20 @@ export default function BookingModal({
                         </div>
                       </div>
                     )}
-                    <div className="flex items-start gap-2.5">
-                      <Phone size={16} className="text-[#065F46] shrink-0 mt-0.5" />
-                      <div>
-                        <div className="font-semibold text-[#171717]">Host Direct Phone / WhatsApp:</div>
-                        <div className="text-[#171717] font-medium">
-                          {confirmedData.contactDetails.hostPhone} (
-                          {confirmedData.contactDetails.hostName})
+                    {confirmedData.contactDetails.hostPhone && (
+                      <div className="flex items-start gap-2.5">
+                        <Phone size={16} className="text-[#065F46] shrink-0 mt-0.5" />
+                        <div>
+                          <div className="font-semibold text-[#171717]">Host Contact:</div>
+                          <div className="text-[#171717] font-medium">
+                            {confirmedData.contactDetails.hostPhone}
+                            {confirmedData.contactDetails.hostName
+                              ? ` (${confirmedData.contactDetails.hostName})`
+                              : ""}
+                          </div>
                         </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 </div>
               )}

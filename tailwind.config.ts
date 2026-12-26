@@ -9,11 +9,15 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "#FAFAF8",
+        background: "var(--background)",
         surface: {
-          DEFAULT: "#FFFFFF",
+          DEFAULT: "var(--surface)",
           muted: "var(--surface-muted)",
           elevated: "var(--surface-elevated)",
+        },
+        sage: {
+          DEFAULT: "var(--sage)",
+          deep: "var(--sage-deep)",
         },
         charcoal: {
           DEFAULT: "#1A1A1A",
@@ -77,6 +81,15 @@ const config: Config = {
       },
       borderRadius: {
         subtle: "10px",
+        ile: "var(--radius-md)",
+      },
+      boxShadow: {
+        "ile-xs": "var(--shadow-xs)",
+        "ile-sm": "var(--shadow-sm)",
+        "ile-md": "var(--shadow-md)",
+      },
+      transitionTimingFunction: {
+        ile: "var(--ease-out)",
       },
     },
   },

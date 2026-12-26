@@ -14,12 +14,22 @@ export async function GET(
   }
 
   const session = authenticateNextRequest(req);
-  if (!session) {
+  const { searchParams } = new URL(req.url);
+  const accessToken =
+    searchParams.get("token") ||
+    searchParams.get("accessToken") ||
+    req.headers.get("x-access-token");
+
+  if (!session && !accessToken) {
     return NextResponse.json({ error: "Sign in to view stay details." }, { status: 401 });
   }
 
   try {
-    const contact = await bookingsService.getBookingContact(id, session.userId);
+    const contact = await bookingsService.getBookingContact(
+      id,
+      session?.userId || null,
+      accessToken || null
+    );
     return NextResponse.json(contact);
   } catch (err: any) {
     return NextResponse.json(

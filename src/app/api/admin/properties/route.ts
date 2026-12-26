@@ -19,7 +19,8 @@ export async function GET(req: NextRequest) {
     });
 
     const pagination = parsePagination(queryObj);
-    const result = await adminService.getProperties(pagination);
+    const statusFilter = typeof queryObj.status === "string" ? queryObj.status : undefined;
+    const result = await adminService.getProperties(pagination, statusFilter);
     return NextResponse.json({ success: true, ...result });
   } catch (err: any) {
     return NextResponse.json(

@@ -7,7 +7,6 @@ import '../../app/app_typography.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/ile_api.dart';
 import '../../core/utils/formatters.dart';
-import '../../shared/widgets/ile_circular_back_button.dart';
 import '../../shared/widgets/ile_error_state.dart';
 import '../../shared/widgets/ile_loading_indicator.dart';
 import 'host_chrome.dart';
@@ -90,11 +89,10 @@ class _HostReservationDetailScreenState
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        elevation: 0,
-        leading: const IleCircularBackButton(),
-        title: Text('Stay details', style: AppTypography.sectionHeading),
+      appBar: const HostChromeAppBar(
+        title: 'Stay details',
+        showBack: true,
+        showProfile: false,
       ),
       body: _loading
           ? const Center(child: IleLoadingIndicator())
@@ -148,7 +146,7 @@ class _HostReservationDetailScreenState
                       value: '${b?['guestCount'] ?? '—'}',
                     ),
                     _Row(
-                      label: 'Host net',
+                      label: 'Your earnings',
                       value:
                           '₦${IleFormatters.formatInteger((b?['hostNetAmount'] as num?)?.toInt() ?? 0)}',
                     ),
@@ -177,7 +175,7 @@ class _HostReservationDetailScreenState
                           Text(
                             guestCheckedIn
                                 ? 'Confirmed at ${b?['guestCheckInConfirmedAt']}'
-                                : 'Only the guest can confirm check-in. Hosts cannot forge this step.',
+                                : 'Your guest will confirm arrival from their app once they check in.',
                             style: AppTypography.supporting,
                           ),
                         ],

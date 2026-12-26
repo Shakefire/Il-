@@ -2,7 +2,7 @@ import { env } from "../../config/env"
 import { validateDeviceToken } from "./recipient-validator"
 import type { ChannelSendResult } from "./delivery-ledger"
 import { getDb, schema } from "../../db/client"
-import { eq } from "drizzle-orm"
+import { and, eq, isNull } from "drizzle-orm"
 
 export type WebPushSendResult = ChannelSendResult
 
@@ -59,10 +59,7 @@ export async function sendWebPush(params: {
     }
   }
 
-  const ready =
-    env.WEB_PUSH_PROVIDER === "webpush" &&
-    !!env.WEB_PUSH_VAPID_PUBLIC_KEY &&
-    !!env.WEB_PUSH_VAPID_PRIVATE_KEY
+  const ready = isWebPushSendReady()
 
   // 2. Unconfigured / Console Provider handling
   if (!ready) {
@@ -143,20 +140,65 @@ export async function sendWebPush(params: {
   }
 }
 
-/** Clean up expired / unsubscribed browser endpoints from device_tokens */
-async function deactivateInvalidSubscription(endpoint: string): Promise<void> {
+/** True when public+private VAPID keys and provider allow live encrypted send. */
+export function isWebPushSendReady(): boolean {
+  return (
+    env.WEB_PUSH_PROVIDER === "webpush" &&
+    !!env.WEB_PUSH_VAPID_PUBLIC_KEY &&
+    !!env.WEB_PUSH_VAPID_PRIVATE_KEY
+  )
+}
+
+/**
+ * Clean up expired / unsubscribed browser endpoints from device_tokens.
+ * Matches exact stored token OR JSON PushSubscription whose endpoint equals the dead URL.
+ * Does not touch FCM / other channels.
+ */
+export async function deactivateInvalidSubscription(
+  tokenOrEndpoint: string
+): Promise<number> {
   try {
     const db = getDb()
-    await db
-      .update(schema.deviceTokens)
-      .set({ revokedAt: new Date(), updatedAt: new Date() })
-      .where(eq(schema.deviceTokens.token, endpoint))
-    console.log(`[WebPush] Deactivated expired subscription (${endpoint.slice(0, 32)}...)`)
+    const endpoint = resolveWebPushEndpoint(tokenOrEndpoint)
+    const rows = await db
+      .select({
+        id: schema.deviceTokens.id,
+        token: schema.deviceTokens.token,
+      })
+      .from(schema.deviceTokens)
+      .where(
+        and(
+          eq(schema.deviceTokens.provider, "web_push"),
+          isNull(schema.deviceTokens.revokedAt)
+        )
+      )
+    const matches = rows.filter((row) => {
+      if (row.token === tokenOrEndpoint) return true
+      return resolveWebPushEndpoint(row.token) === endpoint
+    })
+    if (matches.length === 0) return 0
+    const now = new Date()
+    for (const row of matches) {
+      await db
+        .update(schema.deviceTokens)
+        .set({ revokedAt: now, updatedAt: now })
+        .where(eq(schema.deviceTokens.id, row.id))
+    }
+    console.log(
+      `[WebPush] Deactivated ${matches.length} expired subscription(s) (${endpoint.slice(0, 32)}...)`
+    )
+    return matches.length
   } catch (e) {
     console.warn("[WebPush] Failed to deactivate expired subscription:", e)
+    return 0
   }
 }
 
 export function getWebPushPublicKey(): string | null {
-  return env.WEB_PUSH_VAPID_PUBLIC_KEY || null
+  return env.WEB_PUSH_VAPID_PUBLIC_KEY || process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || null
+}
+
+/** Public key present for browser subscribe; private may still be missing for send. */
+export function isWebPushPublicConfigured(): boolean {
+  return !!getWebPushPublicKey()
 }

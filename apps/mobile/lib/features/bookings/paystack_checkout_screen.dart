@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -80,10 +81,8 @@ class _PaystackCheckoutScreenState extends State<PaystackCheckoutScreen> {
   NavigationDecision _handleNavigation(String url) {
     final Uri? uri = Uri.tryParse(url);
     if (uri == null) return NavigationDecision.prevent;
-    if (!PaystackCheckout.isAllowedHost(uri.host)) {
-      setState(() {
-        _banner = 'Blocked a non-Paystack destination for your safety.';
-      });
+    // Allow 3D Secure bank OTP / ACS authentication portals and payment gateway hops
+    if (uri.scheme != 'https' && uri.scheme != 'http') {
       return NavigationDecision.prevent;
     }
     if (PaystackCheckout.isPaymentReturnUrl(uri)) {
@@ -203,12 +202,15 @@ class _PaystackCheckoutScreenState extends State<PaystackCheckoutScreen> {
       child: Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
-          backgroundColor: AppColors.background,
+          backgroundColor: EditorialColors.background,
+          foregroundColor: EditorialColors.ink,
+          systemOverlayStyle: SystemUiOverlayStyle.dark,
           elevation: 0,
+          scrolledUnderElevation: 0,
           leading: IleCircularBackButton(onPressed: _handleClose),
           title: Text(
             'Secure payment',
-            style: AppTypography.cardTitle,
+            style: AppTypography.screenTitle,
           ),
           actions: [
             if (_verifying)

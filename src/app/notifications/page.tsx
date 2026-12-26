@@ -1,19 +1,44 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { Bell, CheckCheck } from "lucide-react"
+import { Bell, CheckCheck, Settings2 } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
+import { normalizeWebDeepLink } from "@/lib/deep-links"
 
 type InboxItem = {
   id: string
   title: string
   body: string
   eventType?: string
+  category?: string
   deepLink?: string | null
   readAt?: string | null
   createdAt?: string
+}
+
+const FILTERS = [
+  "all",
+  "unread",
+  "bookings",
+  "payments",
+  "reminders",
+  "support",
+  "promotions",
+  "updates",
+] as const
+
+function dayGroup(iso?: string): "Today" | "Yesterday" | "Earlier" {
+  if (!iso) return "Earlier"
+  const created = new Date(iso)
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const yesterday = new Date(today.getTime() - 86400000)
+  const day = new Date(created.getFullYear(), created.getMonth(), created.getDate())
+  if (day.getTime() === today.getTime()) return "Today"
+  if (day.getTime() === yesterday.getTime()) return "Yesterday"
+  return "Earlier"
 }
 
 export default function NotificationsPage() {
@@ -23,18 +48,26 @@ export default function NotificationsPage() {
   const [unreadCount, setUnreadCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all")
+
+  const authHeaders = (): Record<string, string> => {
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("ile_token") : null
+    const headers: Record<string, string> = {}
+    if (token) headers.Authorization = `Bearer ${token}`
+    return headers
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const token =
-        typeof window !== "undefined" ? localStorage.getItem("ile_token") : null
-      const headers: Record<string, string> = {}
-      if (token) headers.Authorization = `Bearer ${token}`
-      const res = await fetch("/api/notifications?limit=50", {
+      const params = new URLSearchParams({ limit: "50" })
+      if (filter === "unread") params.set("unreadOnly", "true")
+      else if (filter !== "all") params.set("category", filter)
+      const res = await fetch(`/api/notifications?${params}`, {
         credentials: "include",
-        headers,
+        headers: authHeaders(),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "Failed to load notifications")
@@ -45,7 +78,7 @@ export default function NotificationsPage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [filter])
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -57,35 +90,23 @@ export default function NotificationsPage() {
 
   const handleMarkAll = async () => {
     try {
-      const token =
-        typeof window !== "undefined" ? localStorage.getItem("ile_token") : null
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      }
-      if (token) headers.Authorization = `Bearer ${token}`
       await fetch("/api/notifications/read-all", {
         method: "POST",
         credentials: "include",
-        headers,
+        headers: { ...authHeaders(), "Content-Type": "application/json" },
       })
       await load()
     } catch {
-      // Keep list as-is; user can refresh.
+      // keep list
     }
   }
 
   const handleMarkRead = async (id: string) => {
     try {
-      const token =
-        typeof window !== "undefined" ? localStorage.getItem("ile_token") : null
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      }
-      if (token) headers.Authorization = `Bearer ${token}`
       await fetch(`/api/notifications/${id}/read`, {
         method: "POST",
         credentials: "include",
-        headers,
+        headers: { ...authHeaders(), "Content-Type": "application/json" },
       })
       setItems((prev) =>
         prev.map((item) =>
@@ -98,6 +119,18 @@ export default function NotificationsPage() {
     }
   }
 
+  const grouped = useMemo(() => {
+    const map: Record<string, InboxItem[]> = {
+      Today: [],
+      Yesterday: [],
+      Earlier: [],
+    }
+    for (const item of items) {
+      map[dayGroup(item.createdAt)].push(item)
+    }
+    return map
+  }, [items])
+
   if (isLoading || (!isAuthenticated && loading)) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center bg-[#FAFAF8]">
@@ -107,27 +140,61 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAFAF8] py-10 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen ile-section-atmosphere py-10 px-4 sm:px-6 lg:px-8">
       <div className="max-w-3xl mx-auto space-y-6">
         <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="font-display text-3xl text-[#171717]">Notifications</h1>
-            <p className="text-sm text-[#6B6B67] mt-1">
+          <div className="space-y-1.5">
+            <p className="text-xs uppercase tracking-wider text-primary-muted font-semibold">
+              Inbox
+            </p>
+            <h1 className="font-display text-3xl text-primary font-normal tracking-tight">
+              Notifications
+            </h1>
+            <p className="text-sm text-primary-secondary mt-1">
               Booking and account updates for your Ilé stays.
               {unreadCount > 0 ? ` ${unreadCount} unread.` : ""}
             </p>
           </div>
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={handleMarkAll}
-              className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-[#0B5D45] hover:bg-[#EDF3F0] rounded-xl transition-colors"
-              aria-label="Mark all notifications as read"
+          <div className="flex items-center gap-2">
+            <Link
+              href="/notifications/preferences"
+              className="inline-flex items-center gap-2 px-3 py-2 min-h-[44px] text-sm font-medium text-emerald hover:bg-sage rounded-lg transition-colors"
+              aria-label="Notification preferences"
             >
-              <CheckCheck size={16} />
-              Mark all read
+              <Settings2 size={16} aria-hidden="true" />
+              Preferences
+            </Link>
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={handleMarkAll}
+                className="inline-flex items-center gap-2 px-3 py-2 min-h-[44px] text-sm font-medium text-emerald hover:bg-sage rounded-lg transition-colors cursor-pointer"
+                aria-label="Mark all notifications as read"
+              >
+                <CheckCheck size={16} aria-hidden="true" />
+                Mark all read
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter notifications">
+          {FILTERS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={filter === key}
+              onClick={() => setFilter(key)}
+              className={`px-3 py-2 min-h-[44px] rounded-lg text-sm capitalize ${
+                filter === key
+                  ? "bg-[#0B5D45] text-white"
+                  : "bg-white text-primary border border-border"
+              }`}
+            >
+              {key}
             </button>
-          )}
+          ))}
         </div>
 
         {loading && (
@@ -143,80 +210,94 @@ export default function NotificationsPage() {
         )}
 
         {!loading && !error && items.length === 0 && (
-          <div className="rounded-2xl border border-[#E7E5E0] bg-white px-6 py-16 text-center">
-            <Bell className="mx-auto text-[#8B8B86]" size={28} aria-hidden />
-            <p className="mt-3 text-[#171717] font-medium">No notifications yet</p>
-            <p className="mt-1 text-sm text-[#6B6B67]">
-              Booking and account updates land here. Email remains the backup if push is unavailable on this device.
+          <div className="ile-panel px-6 py-16 text-center" role="status">
+            <Bell className="mx-auto text-primary-muted" size={28} aria-hidden />
+            <p className="mt-3 text-primary font-medium">No notifications yet</p>
+            <p className="mt-1 text-sm text-primary-secondary max-w-md mx-auto">
+              Booking and account updates land here. Push denial does not hide this inbox.
             </p>
           </div>
         )}
 
         {!loading && items.length > 0 && (
-          <ul className="space-y-3" aria-label="Notification inbox">
-            {items.map((item) => {
-              const isUnread = !item.readAt
-              const content = (
-                <div
-                  className={`rounded-2xl border px-5 py-4 transition-colors ${
-                    isUnread
-                      ? "border-[#0B5D45]/30 bg-white"
-                      : "border-[#E7E5E0] bg-white/80"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-semibold text-[#171717]">{item.title}</p>
-                      <p className="text-sm text-[#6B6B67] mt-1 leading-relaxed">
-                        {item.body}
-                      </p>
-                      {item.createdAt && (
-                        <p className="text-xs text-[#8B8B86] mt-2">
-                          {new Date(item.createdAt).toLocaleString()}
-                        </p>
-                      )}
-                    </div>
-                    {isUnread && (
-                      <span
-                        className="mt-1 w-2.5 h-2.5 rounded-full bg-[#0B5D45] shrink-0"
-                        aria-label="Unread"
-                      />
-                    )}
-                  </div>
-                </div>
-              )
-
-              if (item.deepLink) {
-                return (
-                  <li key={item.id}>
-                    <Link
-                      href={item.deepLink}
-                      onClick={() => {
-                        if (isUnread) void handleMarkRead(item.id)
-                      }}
-                      className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5D45] rounded-2xl"
-                    >
-                      {content}
-                    </Link>
-                  </li>
-                )
-              }
-
+          <div className="space-y-6">
+            {(["Today", "Yesterday", "Earlier"] as const).map((label) => {
+              const section = grouped[label]
+              if (!section.length) return null
               return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    className="w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5D45] rounded-2xl"
-                    onClick={() => {
-                      if (isUnread) void handleMarkRead(item.id)
-                    }}
-                  >
-                    {content}
-                  </button>
-                </li>
+                <section key={label} aria-label={label}>
+                  <h2 className="text-sm font-semibold text-primary-muted mb-3">{label}</h2>
+                  <ul className="space-y-3">
+                    {section.map((item) => {
+                      const isUnread = !item.readAt
+                      const content = (
+                        <div
+                          className={`rounded-[10px] border px-5 py-4 transition-colors ${
+                            isUnread
+                              ? "border-emerald/30 bg-white"
+                              : "border-border bg-white/80"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <p className="font-semibold text-[#171717]">{item.title}</p>
+                              <p className="text-sm text-[#6B6B67] mt-1 leading-relaxed">
+                                {item.body}
+                              </p>
+                              {item.createdAt && (
+                                <p className="text-xs text-[#8B8B86] mt-2">
+                                  {new Date(item.createdAt).toLocaleString()}
+                                </p>
+                              )}
+                            </div>
+                            {isUnread && (
+                              <span
+                                className="mt-1 w-2.5 h-2.5 rounded-full bg-[#0B5D45] shrink-0"
+                                aria-label="Unread"
+                              />
+                            )}
+                          </div>
+                        </div>
+                      )
+
+                      const href = item.deepLink
+                        ? normalizeWebDeepLink(item.deepLink)
+                        : null
+                      if (href) {
+                        return (
+                          <li key={item.id}>
+                            <Link
+                              href={href}
+                              onClick={() => {
+                                if (isUnread) void handleMarkRead(item.id)
+                              }}
+                              className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5D45] rounded-2xl"
+                            >
+                              {content}
+                            </Link>
+                          </li>
+                        )
+                      }
+
+                      return (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            className="w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5D45] rounded-2xl"
+                            onClick={() => {
+                              if (isUnread) void handleMarkRead(item.id)
+                            }}
+                          >
+                            {content}
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
               )
             })}
-          </ul>
+          </div>
         )}
       </div>
     </div>

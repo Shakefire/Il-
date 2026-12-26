@@ -1,3 +1,10 @@
+import { eq, inArray, count, and, asc, desc, or, gte, lte, lt, gt, sql, isNull } from "drizzle-orm";
+import { getDb, schema } from "../../db/client";
+import { offsetCoordinates } from "../../lib/geocoding";
+import { PROPERTY_STATUS, BOOKING_STATUS, MANUAL_BLOCK_TYPES } from "../../config/constants";
+import { excludeMarketplaceFixtureHosts } from "../../lib/marketplace-fixture-sql";
+import { resolveMediaUrl } from "../../lib/media-url";
+
 export interface ThingsToKnow {
   checkInAfter: string;
   checkOutBefore: string;
@@ -55,12 +62,6 @@ export function defaultThingsToKnow(prop?: any): ThingsToKnow {
   };
 }
 
-import { eq, inArray, count, and, asc, desc, or, gte, lte, lt, gt, sql, isNull } from "drizzle-orm";
-import { getDb, schema } from "../../db/client";
-import { offsetCoordinates } from "../../lib/geocoding";
-import { PROPERTY_STATUS } from "../../config/constants";
-import { excludeMarketplaceFixtureHosts } from "../../lib/marketplace-fixture-sql";
-
 /**
  * Enrich a raw property row with images, amenities, host, coordinates, and infrastructure.
  */
@@ -94,15 +95,22 @@ export function enrichProperty(
     city: prop.city,
     neighborhood: prop.neighborhood,
     state: prop.state,
-    coverImage: prop.coverImage,
+    coverImage: resolveMediaUrl(
+      prop.coverImage,
+      Array.isArray(images) && images[0] ? images[0].storageKey : null
+    ),
     rating: prop.rating,
     reviewCount: prop.reviewCount,
     verified: prop.verified,
     featured: prop.featured,
     powerType: prop.powerType,
     images: images.length > 0
-      ? (isSummary ? images.slice(0, 5) : images).map((img: any) => img.url || img)
-      : [prop.coverImage],
+      ? (isSummary ? images.slice(0, 5) : images).map((img: any) =>
+          typeof img === "string"
+            ? resolveMediaUrl(img)
+            : resolveMediaUrl(img.url, img.storageKey)
+        )
+      : [resolveMediaUrl(prop.coverImage)],
     amenities: isSummary ? amenities.slice(0, 8) : amenities,
     coordinates: {
       lat: coords.lat,
@@ -122,19 +130,17 @@ export function enrichProperty(
           avatar: host.avatarUrl || "/images/default-avatar.png",
         }
       : { name: "Host", avatar: "/images/default-avatar.png" },
-    ...(isSummary
-      ? {}
-      : {
-          thingsToKnow: {
-            ...defaultThingsToKnow(prop),
-            ...(prop.thingsToKnow || prop.things_to_know || {}),
-            safetyAndPower: {
-              ...defaultThingsToKnow(prop).safetyAndPower,
-              ...((prop.thingsToKnow?.safetyAndPower || prop.things_to_know?.safetyAndPower) || {}),
-            },
-            cautionFeeNgn: 0,
-          },
-        }),
+    // Always include thingsToKnow so mobile marketplace filters (e.g. pets)
+    // work on summary feeds as well as detail payloads.
+    thingsToKnow: {
+      ...defaultThingsToKnow(prop),
+      ...(prop.thingsToKnow || prop.things_to_know || {}),
+      safetyAndPower: {
+        ...defaultThingsToKnow(prop).safetyAndPower,
+        ...((prop.thingsToKnow?.safetyAndPower || prop.things_to_know?.safetyAndPower) || {}),
+      },
+      cautionFeeNgn: 0,
+    },
   };
 }
 
@@ -211,6 +217,7 @@ export async function getPublishedProperties(pagination: { limit: number; offset
   // Determine active reservation status for each property
   const today = new Date().toISOString().split("T")[0];
   const reservedIds = new Set<string>();
+  const temporaryHoldIds = new Set<string>();
 
   try {
     // Clean up cancelled/failed blocks only (absolute deadline expiry handled by expire job / booking create)
@@ -231,9 +238,14 @@ export async function getPublishedProperties(pagination: { limit: number; offset
       await db.delete(schema.availabilityBlocks).where(eq(schema.availabilityBlocks.id, stale.id));
     }
 
-    // Count PENDING_HOST + PAYMENT_PENDING + CONFIRMED + manual blocks
+    // Confirmed stays + manual blocks → reserved; unpaid holds → temporary (still blocks today)
     const activeBlocks = await db
-      .select({ propertyId: schema.availabilityBlocks.propertyId })
+      .select({
+        propertyId: schema.availabilityBlocks.propertyId,
+        bookingId: schema.availabilityBlocks.bookingId,
+        blockType: schema.availabilityBlocks.type,
+        bookingStatus: schema.bookings.status,
+      })
       .from(schema.availabilityBlocks)
       .leftJoin(schema.bookings, eq(schema.availabilityBlocks.bookingId, schema.bookings.id))
       .where(
@@ -243,32 +255,49 @@ export async function getPublishedProperties(pagination: { limit: number; offset
           gte(schema.availabilityBlocks.endDate, today),
           or(
             isNull(schema.availabilityBlocks.bookingId),
-            eq(schema.bookings.status, "CONFIRMED"),
-            eq(schema.bookings.status, "PAYMENT_PENDING"),
-            eq(schema.bookings.status, "PENDING_HOST")
+            eq(schema.bookings.status, BOOKING_STATUS.CONFIRMED),
+            eq(schema.bookings.status, BOOKING_STATUS.COMPLETED),
+            eq(schema.bookings.status, BOOKING_STATUS.PAYMENT_PENDING),
+            eq(schema.bookings.status, BOOKING_STATUS.PENDING_HOST)
           )
         )
       );
-    activeBlocks.forEach((b: any) => reservedIds.add(b.propertyId));
+    for (const b of activeBlocks as any[]) {
+      const isManual =
+        !b.bookingId ||
+        (MANUAL_BLOCK_TYPES as readonly string[]).includes(b.blockType);
+      const isConfirmed =
+        b.bookingStatus === BOOKING_STATUS.CONFIRMED ||
+        b.bookingStatus === BOOKING_STATUS.COMPLETED;
+      if (isManual || isConfirmed) reservedIds.add(b.propertyId);
+      else if (
+        b.bookingStatus === BOOKING_STATUS.PAYMENT_PENDING ||
+        b.bookingStatus === BOOKING_STATUS.PENDING_HOST
+      ) {
+        temporaryHoldIds.add(b.propertyId);
+      }
+    }
   } catch {}
 
-  // Map enriched properties with isReserved flag
+  // Map enriched properties with isReserved (confirmed) vs isTemporarilyHeld (unpaid)
   const enriched = properties.map((prop: any) => {
     const propImages = images.filter((img: any) => img.propertyId === prop.id);
     const propAmenities = amenities.filter((a: any) => a.propertyId === prop.id);
     const host = hosts.find((h: any) => h.id === prop.hostId);
     const isReserved = reservedIds.has(prop.id);
+    const isTemporarilyHeld = !isReserved && temporaryHoldIds.has(prop.id);
 
     return {
       ...enrichProperty(prop, propImages, propAmenities, host, true),
       isReserved,
+      isTemporarilyHeld,
     };
   });
 
-  // Rank available properties first, reserved properties lower down
+  // Rank: open first, then temporary holds, then confirmed reserved
   enriched.sort((a: any, b: any) => {
-    if (a.isReserved !== b.isReserved) return a.isReserved ? 1 : -1;
-    return 0;
+    const rank = (p: any) => (p.isReserved ? 2 : p.isTemporarilyHeld ? 1 : 0);
+    return rank(a) - rank(b);
   });
 
   return { properties: enriched, total };
@@ -337,8 +366,9 @@ export async function getPropertyBySlug(slugOrId: string, allowUnpublished = fal
     .where(eq(schema.profiles.userId, prop.hostId))
     .limit(1);
 
-  // Check if this property is actively reserved
+  // Confirmed reserved vs temporary unpaid hold (today overlap only)
   let isReserved = false;
+  let isTemporarilyHeld = false;
   try {
     const today = new Date().toISOString().split("T")[0];
 
@@ -359,8 +389,12 @@ export async function getPropertyBySlug(slugOrId: string, allowUnpublished = fal
       await db.delete(schema.availabilityBlocks).where(eq(schema.availabilityBlocks.id, stale.id));
     }
 
-    const [activeBlock] = await db
-      .select({ id: schema.availabilityBlocks.id })
+    const activeBlocks = await db
+      .select({
+        bookingId: schema.availabilityBlocks.bookingId,
+        blockType: schema.availabilityBlocks.type,
+        bookingStatus: schema.bookings.status,
+      })
       .from(schema.availabilityBlocks)
       .leftJoin(schema.bookings, eq(schema.availabilityBlocks.bookingId, schema.bookings.id))
       .where(
@@ -370,22 +404,39 @@ export async function getPropertyBySlug(slugOrId: string, allowUnpublished = fal
           gte(schema.availabilityBlocks.endDate, today),
           or(
             isNull(schema.availabilityBlocks.bookingId),
-            eq(schema.bookings.status, "CONFIRMED"),
-            eq(schema.bookings.status, "PAYMENT_PENDING"),
-            eq(schema.bookings.status, "PENDING_HOST")
+            eq(schema.bookings.status, BOOKING_STATUS.CONFIRMED),
+            eq(schema.bookings.status, BOOKING_STATUS.COMPLETED),
+            eq(schema.bookings.status, BOOKING_STATUS.PAYMENT_PENDING),
+            eq(schema.bookings.status, BOOKING_STATUS.PENDING_HOST)
           )
         )
-      )
-      .limit(1);
-    if (activeBlock) isReserved = true;
+      );
+    for (const b of activeBlocks) {
+      const isManual =
+        !b.bookingId ||
+        (MANUAL_BLOCK_TYPES as readonly string[]).includes(b.blockType);
+      if (
+        isManual ||
+        b.bookingStatus === BOOKING_STATUS.CONFIRMED ||
+        b.bookingStatus === BOOKING_STATUS.COMPLETED
+      ) {
+        isReserved = true;
+      } else if (
+        b.bookingStatus === BOOKING_STATUS.PAYMENT_PENDING ||
+        b.bookingStatus === BOOKING_STATUS.PENDING_HOST
+      ) {
+        isTemporarilyHeld = true;
+      }
+    }
+    if (isReserved) isTemporarilyHeld = false;
   } catch {}
 
   const enriched = enrichProperty(prop, images, amenities, hostUser);
 
-  // Add extended host info and isReserved flag for single property view
   return {
     ...enriched,
     isReserved,
+    isTemporarilyHeld,
     host: {
       ...enriched.host,
       bio: profile?.bio || "Verified property host on Ilé.",

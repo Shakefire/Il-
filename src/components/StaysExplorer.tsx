@@ -34,11 +34,13 @@ export default function StaysExplorer({ initialProperties }: StaysExplorerProps)
     result = result.filter((p) => p.pricePerNight <= maxPrice);
 
     result.sort((a, b) => {
-      // 1. Availability ranking: Available stays first, reserved stays lower down
-      const aReserved = Boolean(a.isReserved);
-      const bReserved = Boolean(b.isReserved);
-      if (aReserved !== bReserved) {
-        return aReserved ? 1 : -1;
+      // 1. Availability ranking: open → temporary hold → confirmed reserved
+      const rank = (p: typeof a) =>
+        p.isReserved ? 2 : p.isTemporarilyHeld ? 1 : 0;
+      const aRank = rank(a);
+      const bRank = rank(b);
+      if (aRank !== bRank) {
+        return aRank - bRank;
       }
 
       // 2. User selected sort within each tier
@@ -65,13 +67,13 @@ export default function StaysExplorer({ initialProperties }: StaysExplorerProps)
         {/* Title & Context */}
         <div>
           <span className="text-xs uppercase tracking-wider text-[#8B8B86] font-semibold">
-            Curated stays
+            Featured stays
           </span>
           <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl text-[#171717] font-normal mt-1">
-            Top picks for you
+            Find Your Next Stay
           </h2>
           <p className="text-[14px] text-[#6B6B67] pt-1">
-            Showing <strong className="text-[#171717] font-semibold">{filteredAndSortedProperties.length}</strong> stays in Abuja & Lagos
+            Explore comfortable apartments selected for your next visit, getaway or business trip.
           </p>
         </div>
 
@@ -90,7 +92,7 @@ export default function StaysExplorer({ initialProperties }: StaysExplorerProps)
             href="/search"
             className="hidden sm:inline-flex items-center gap-1.5 text-[14px] font-medium text-[#0B5D45] hover:text-[#084936] transition-colors ml-1"
           >
-            <span>All {initialProperties.length}</span>
+            <span>Explore All Stays</span>
             <ArrowRight size={14} />
           </Link>
         </div>

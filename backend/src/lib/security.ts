@@ -89,19 +89,46 @@ export function extractSession(request: FastifyRequest): SessionPayload | null {
 
 /**
  * Require authentication — sends 401 if not authenticated.
+ * Missing Bearer/cookie → AUTH_REQUIRED. Present-but-invalid/expired → SESSION_INVALID.
+ * Never use this message for 403 KYC / role denials (see requireRole).
  */
 export async function authenticateRequest(
   request: FastifyRequest,
   reply: FastifyReply
 ): Promise<SessionPayload | null> {
+  const authHeader = request.headers.authorization;
+  const hasBearer = Boolean(authHeader?.startsWith("Bearer ") && authHeader.length > 7);
+  const hasCookie = Boolean((request as { cookies?: { session_token?: string } }).cookies?.session_token);
   const session = extractSession(request);
 
   if (!session) {
-    reply.status(401).send({ error: "Unauthorized: Please log in to proceed." });
+    const hadCredential = hasBearer || hasCookie;
+    const code = hadCredential ? "SESSION_INVALID" : "AUTH_REQUIRED";
+    const message = hadCredential
+      ? "Your session expired. Sign in again to continue your booking or host tasks."
+      : "Sign in required. Please sign in to continue with this booking, listing, or host action.";
+    reply.status(401).send({
+      error: message,
+      message,
+      code,
+    });
     return null;
   }
 
   return session;
+}
+
+/**
+ * Re-issue a session token for a still-valid session (sliding expiry).
+ * Does not accept expired tokens — caller must already be authenticated.
+ */
+export function refreshSessionToken(session: SessionPayload): string {
+  return createSessionToken(
+    session.userId,
+    session.email,
+    session.role,
+    session.emailVerified !== false
+  )
 }
 
 /**
@@ -116,7 +143,13 @@ export async function requireRole(
   if (!session) return null;
 
   if (!roles.includes(session.role)) {
-    reply.status(403).send({ error: "Forbidden: You do not have permissions for this action." });
+    const message =
+      "You are signed in, but this action needs a different Ilé role (guest, host, or admin).";
+    reply.status(403).send({
+      error: message,
+      message,
+      code: "FORBIDDEN",
+    });
     return null;
   }
 

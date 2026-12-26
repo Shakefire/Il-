@@ -199,7 +199,7 @@ abstract final class AppTheme {
         backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        showDragHandle: true,
+        showDragHandle: false,
         dragHandleColor: AppColors.border,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(

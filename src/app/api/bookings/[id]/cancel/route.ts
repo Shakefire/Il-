@@ -15,7 +15,12 @@ export async function POST(
 
   const session = authenticateNextRequest(req);
   const { searchParams } = new URL(req.url);
-  const token = searchParams.get("token") || req.headers.get("x-access-token");
+  const body = await req.json().catch(() => ({}));
+  const token =
+    body?.accessToken ||
+    searchParams.get("token") ||
+    searchParams.get("accessToken") ||
+    req.headers.get("x-access-token");
   const authIdentifier = token || session?.userId || (session?.role === "admin" ? "admin" : undefined);
 
   if (!authIdentifier) {
@@ -23,12 +28,16 @@ export async function POST(
   }
 
   try {
-    const body = await req.json().catch(() => ({}));
     const result = await bookingsService.cancelBooking(id, authIdentifier, body.reason);
     return NextResponse.json(result);
   } catch (err: any) {
     return NextResponse.json(
-      { error: err.message || "Failed to cancel booking" },
+      {
+        error: err.message || "Failed to cancel booking",
+        code: err.code || undefined,
+        refund: err.refund || undefined,
+        bookingStatus: err.bookingStatus || undefined,
+      },
       { status: err.statusCode || 400 }
     );
   }

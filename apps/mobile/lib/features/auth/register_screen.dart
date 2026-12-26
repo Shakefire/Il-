@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -129,6 +130,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       }
 
       if (!mounted) return;
+      TextInput.finishAutofillContext();
       setState(() => _isSubmitting = false);
 
       // Navigate to OTP with replacement so back-button cannot bypass verification
@@ -143,6 +145,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
     } on ApiException catch (err) {
       if (!mounted) return;
+      TextInput.finishAutofillContext();
       setState(() => _isSubmitting = false);
       IleAlert.showSnackBar(
         context: context,
@@ -151,6 +154,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
     } catch (_) {
       if (!mounted) return;
+      TextInput.finishAutofillContext();
       setState(() => _isSubmitting = false);
       IleAlert.showSnackBar(
         context: context,
@@ -247,14 +251,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           Icon(
                             Icons.villa_outlined,
                             size: 15,
-                            color: _isHostMode ? const Color(0xFF073B2E) : const Color(0xFF8B8B86),
+                            color: _isHostMode ? const Color(0xFF0B5D45) : const Color(0xFF8B8B86),
                           ),
                           const SizedBox(width: 4),
                           Text(
                             'Host / Partner',
                             style: AppTypography.supporting.copyWith(
                               fontWeight: _isHostMode ? FontWeight.w700 : FontWeight.w500,
-                              color: _isHostMode ? const Color(0xFF073B2E) : const Color(0xFF8B8B86),
+                              color: _isHostMode ? const Color(0xFF0B5D45) : const Color(0xFF8B8B86),
                               fontSize: 13,
                             ),
                           ),
@@ -296,6 +300,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
             compact: true,
             autocorrect: false,
             enableSuggestions: false,
+            autofillHints: const <String>[
+              AutofillHints.email,
+              AutofillHints.username,
+              AutofillHints.newUsername,
+            ],
             prefixIcon: const Icon(Icons.mail_outline_rounded),
             onChanged: (_) {
               if (_emailError != null) {
@@ -406,6 +415,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             errorText: _passwordError,
             textInputAction: TextInputAction.done,
             compact: true,
+            autofillHints: const <String>[AutofillHints.newPassword],
             prefixIcon: const Icon(Icons.lock_outline_rounded),
             onSubmitted: (_) => _handleSignUp(),
             onChanged: (_) {

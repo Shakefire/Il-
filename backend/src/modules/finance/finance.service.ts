@@ -7,7 +7,8 @@ import { PaystackTransferService } from "../payments/paystack-transfer.service";
 import { assertFinanceAdmin, executeAdminRefund, FinanceControlError } from "./admin-refund.service";
 export class FinanceService {
   /**
-   * Financial Executive Summary for Admin Dashboard
+   * Financial Executive Summary for Admin Dashboard.
+   * Returns live Paystack provider balance + internal ledger metrics in one call.
    */
   static async getFinancialSummary() {
     await ensurePhase2Accounts(getDb());
@@ -50,6 +51,16 @@ export class FinanceService {
       })
       .from(schema.refunds);
 
+    // Fetch live Paystack provider balance in parallel with DB stats
+    const [paystackBalanceResult] = await Promise.all([
+      PaystackTransferService.checkTransferBalance().catch(() => ({
+        available: false,
+        balanceNaira: 0,
+        currency: "NGN",
+        error: "Could not reach Paystack balance endpoint",
+      })),
+    ]);
+
     return {
       trialBalance,
       metrics: {
@@ -69,6 +80,17 @@ export class FinanceService {
         pendingPayoutsAmount: payoutStats?.pendingPayoutsAmount || 0,
         totalRefunded: refundStats?.totalRefunded || 0,
         refundCount: refundStats?.refundCount || 0,
+      },
+      /** Live Paystack merchant account balance for transfer funding status */
+      paystackProviderBalance: {
+        balanceNaira: paystackBalanceResult.balanceNaira,
+        currency: paystackBalanceResult.currency,
+        available: paystackBalanceResult.available,
+        error: paystackBalanceResult.error,
+        /** True when Paystack has enough to cover all READY_FOR_PAYOUT payouts */
+        sufficientForPendingPayouts:
+          paystackBalanceResult.available &&
+          paystackBalanceResult.balanceNaira >= (payoutStats?.pendingPayoutsAmount || 0),
       },
     };
   }
@@ -360,6 +382,14 @@ export class FinanceService {
       let transferCode: string | undefined = undefined;
 
       if (!finalTransferRef) {
+        // Pre-check Paystack live balance before attempting automated disbursement
+        const balanceCheck = await PaystackTransferService.checkTransferBalance();
+        if (balanceCheck.available && balanceCheck.balanceNaira < payout.amount) {
+          throw new Error(
+            `Paystack balance insufficient for automated transfer (₦${balanceCheck.balanceNaira.toLocaleString()} available in Paystack, ₦${payout.amount.toLocaleString()} required). Please fund your Paystack merchant balance or provide a manual wire reference.`
+          );
+        }
+
         // Execute automated Paystack transfer
         finalTransferRef = `ILE_TRF_${payout.id.replace(/[^a-zA-Z0-9]/g, "")}_${Date.now()}`;
         const transferRes = await PaystackTransferService.initiateTransfer({
@@ -378,6 +408,31 @@ export class FinanceService {
               updatedAt: new Date(),
             })
             .where(eq(schema.payouts.id, payout.id));
+
+          // Host-facing delay notice (non-fatal; never blocks finance control flow)
+          import("../notifications/orchestrator")
+            .then(async ({ notifyUserEvent }) => {
+              const { renderCatalogue } = await import("../notifications/catalogue");
+              const delayed = renderCatalogue("HOST_PAYOUT_DELAYED", {});
+              notifyUserEvent({
+                userId: payout.hostId,
+                event: "HOST_PAYOUT_DELAYED",
+                entityType: "payout",
+                entityId: payout.id,
+                category: "payout",
+                channels: {
+                  category: "payout",
+                  inbox: {
+                    userId: payout.hostId,
+                    title: delayed.title,
+                    body: delayed.body,
+                    deepLink: "/host/dashboard",
+                  },
+                  push: true,
+                },
+              });
+            })
+            .catch(() => undefined);
 
           throw new Error(transferRes.error || "Paystack transfer initiation was rejected.");
         }
@@ -475,6 +530,11 @@ export class FinanceService {
             transferRef: finalTransferRef || undefined,
             currency: payout.currency || "NGN",
           });
+          const { renderCatalogue } = await import("../notifications/catalogue");
+          const payoutMsg = renderCatalogue("HOST_PAYOUT_DISBURSED", {
+            currency: payout.currency || "NGN",
+            amount: String(payout.amount),
+          });
           notifyUserEvent({
             userId: host.id,
             event: "HOST_PAYOUT_DISBURSED",
@@ -486,8 +546,8 @@ export class FinanceService {
               email: emailPayload,
               inbox: {
                 userId: host.id,
-                title: "Payout sent to your bank",
-                body: `Your earnings payout of ${payout.currency || "NGN"} ${payout.amount} was sent.`,
+                title: payoutMsg.title,
+                body: payoutMsg.body,
                 deepLink: "/host/dashboard",
               },
               push: true,
@@ -549,7 +609,7 @@ export class FinanceService {
   }
 
   /**
-   * Admin executes a refund from commission account 1040 only.
+   * Admin executes a refund via REF-A/B/C waterfall (host recovery + Ilé 1040 slice).
    */
   static async processRefund(
     adminId: string,
@@ -559,6 +619,10 @@ export class FinanceService {
       adminNotes?: string;
       paystackRefundId?: string;
       amountNaira?: number;
+      refundMethod?: "A" | "B" | "C";
+      refundPercent?: number;
+      calculationSnapshotToken?: string | null;
+      manualAdjustment?: boolean;
     }
   ) {
     const reason = (params.reason || params.adminNotes || "").trim();
@@ -567,7 +631,21 @@ export class FinanceService {
       bookingId: params.bookingId,
       amountNaira: params.amountNaira,
       reason,
-      idempotencyKey: "admin-direct:" + params.bookingId + ":" + (params.amountNaira || "full") + ":" + reason,
+      refundMethod: params.refundMethod,
+      refundPercent: params.refundPercent,
+      calculationSnapshotToken: params.calculationSnapshotToken,
+      manualAdjustment: params.manualAdjustment,
+      idempotencyKey:
+        "admin-direct:" +
+        params.bookingId +
+        ":" +
+        (params.refundMethod || "A") +
+        ":" +
+        (params.amountNaira || "full") +
+        ":" +
+        (params.calculationSnapshotToken || "") +
+        ":" +
+        reason,
     });
     return {
       success: result.success,
@@ -578,6 +656,11 @@ export class FinanceService {
       refundId: result.refundId,
       status: result.status,
       fundingAccount: "1040",
+      fundingAccountRole: "ILE_SLICE_ONLY",
+      ileFundedAmount: result.ileFundedAmount,
+      hostRecoveryAmount: result.hostRecoveryAmount,
+      calculationSnapshotToken: result.calculationSnapshotToken,
+      formulaLabel: result.formulaLabel,
       idempotent: result.idempotent,
     };
   }
@@ -619,6 +702,40 @@ export class FinanceService {
       details: JSON.stringify({ refundId, bookingId: refund.bookingId, refundableAmount: refund.refundableAmount }),
       createdAt: new Date(),
     });
+
+    if (refund.guestId) {
+      import("../notifications/orchestrator")
+        .then(async ({ notifyUserEvent }) => {
+          const { renderCatalogue } = await import("../notifications/catalogue");
+          const [property] = await getDb()
+            .select({ title: schema.properties.title })
+            .from(schema.properties)
+            .innerJoin(schema.bookings, eq(schema.bookings.propertyId, schema.properties.id))
+            .where(eq(schema.bookings.id, refund.bookingId))
+            .limit(1);
+          const msg = renderCatalogue("BOOKING_REFUND_PROCESSING", {
+            property: property?.title || "your stay",
+          });
+          notifyUserEvent({
+            userId: refund.guestId!,
+            event: "BOOKING_REFUND_PROCESSING",
+            entityType: "refund",
+            entityId: refundId,
+            category: msg.category,
+            channels: {
+              category: msg.category,
+              inbox: {
+                userId: refund.guestId!,
+                title: msg.title,
+                body: msg.body,
+                deepLink: `/trips?bookingId=${encodeURIComponent(refund.bookingId)}`,
+              },
+              push: true,
+            },
+          });
+        })
+        .catch(() => undefined);
+    }
 
     return updated;
   }
@@ -1066,7 +1183,7 @@ export class FinanceService {
       .where(
         and(
           eq(schema.refunds.bookingId, bookingId),
-          sql`${schema.refunds.status} IN ('REQUESTED', 'APPROVED', 'PENDING', 'RECONCILIATION_REQUIRED', 'PROCESSED')`
+          sql`${schema.refunds.status} IN ('REQUESTED', 'APPROVED', 'PENDING', 'RECONCILIATION_REQUIRED', 'PROCESSED', 'SUCCESSFUL')`
         )
       )
       .limit(1);
@@ -1092,6 +1209,24 @@ export class FinanceService {
       return {
         eligible: false,
         reason: `Check-in date ${booking.checkInDate} not reached`,
+        booking,
+      };
+    }
+
+    const [frozenPayout] = await db
+      .select({ id: schema.payouts.id, frozenReason: schema.payouts.frozenReason })
+      .from(schema.payouts)
+      .where(
+        and(
+          eq(schema.payouts.bookingId, bookingId),
+          sql`${schema.payouts.frozenReason} IS NOT NULL`
+        )
+      )
+      .limit(1);
+    if (frozenPayout) {
+      return {
+        eligible: false,
+        reason: `Host entitlement frozen (${frozenPayout.frozenReason})`,
         booking,
       };
     }
@@ -1507,7 +1642,7 @@ export class FinanceService {
       .where(
         and(
           eq(schema.refunds.bookingId, bookingId),
-          sql`${schema.refunds.status} IN ('REQUESTED', 'APPROVED', 'PENDING', 'RECONCILIATION_REQUIRED', 'PROCESSED')`
+          sql`${schema.refunds.status} IN ('REQUESTED', 'APPROVED', 'PENDING', 'RECONCILIATION_REQUIRED', 'PROCESSED', 'SUCCESSFUL')`
         )
       )
       .limit(1);
@@ -2102,10 +2237,11 @@ export class FinanceService {
     const db = getDb();
     const [totals] = await db
       .select({
-        pending: sql<number>`COALESCE(SUM(CASE WHEN ${schema.payouts.status} = 'HELD' THEN ${schema.payouts.amount} ELSE 0 END), 0)::int`,
-        available: sql<number>`COALESCE(SUM(CASE WHEN ${schema.payouts.status} = 'READY_FOR_PAYOUT' THEN ${schema.payouts.amount} ELSE 0 END), 0)::int`,
+        pending: sql<number>`COALESCE(SUM(CASE WHEN ${schema.payouts.status} = 'HELD' AND ${schema.payouts.frozenReason} IS NULL THEN ${schema.payouts.amount} ELSE 0 END), 0)::int`,
+        available: sql<number>`COALESCE(SUM(CASE WHEN ${schema.payouts.status} = 'READY_FOR_PAYOUT' AND ${schema.payouts.frozenReason} IS NULL THEN ${schema.payouts.amount} ELSE 0 END), 0)::int`,
         processing: sql<number>`COALESCE(SUM(CASE WHEN ${schema.payouts.status} = 'PROCESSING' THEN ${schema.payouts.amount} ELSE 0 END), 0)::int`,
         paid: sql<number>`COALESCE(SUM(CASE WHEN ${schema.payouts.status} = 'PAID' THEN ${schema.payouts.amount} ELSE 0 END), 0)::int`,
+        frozen: sql<number>`COALESCE(SUM(CASE WHEN ${schema.payouts.frozenReason} IS NOT NULL AND ${schema.payouts.status} IN ('HELD','READY_FOR_PAYOUT') THEN ${schema.payouts.amount} ELSE 0 END), 0)::int`,
       })
       .from(schema.payouts)
       .where(eq(schema.payouts.hostId, hostId));
@@ -2169,7 +2305,13 @@ export class FinanceService {
         available: totals?.available || 0,
         processing: totals?.processing || 0,
         paid: totals?.paid || 0,
-        totalEarnings: (totals?.pending || 0) + (totals?.available || 0) + (totals?.processing || 0) + (totals?.paid || 0),
+        frozen: (totals as any)?.frozen || 0,
+        totalEarnings:
+          (totals?.pending || 0) +
+          (totals?.available || 0) +
+          (totals?.processing || 0) +
+          (totals?.paid || 0) +
+          ((totals as any)?.frozen || 0),
         withdrawalsInProgress: totals?.processing || 0,
         successfulWithdrawals: totals?.paid || 0,
         failedWithdrawalCount: history.filter((row) => row.transferStatus === "FAILED" || row.transferStatus === "REVERSED").length,
@@ -2185,6 +2327,7 @@ export class FinanceService {
         available: "Available / payable (ready for withdrawal or automatic transfer)",
         processing: "Processing (transfer in flight — not retriable from the app)",
         paid: "Paid to your verified bank (success)",
+        frozen: "Frozen due to an open refund or cancellation — not withdrawable",
         automatic:
           "Automatic mode pays host net after verified guest payment when bank is verified",
         manual:
@@ -2304,7 +2447,8 @@ export class FinanceService {
         .where(
           and(
             eq(schema.payouts.hostId, hostId),
-            eq(schema.payouts.status, "READY_FOR_PAYOUT")
+            eq(schema.payouts.status, "READY_FOR_PAYOUT"),
+            sql`${schema.payouts.frozenReason} IS NULL`
           )
         )
         .orderBy(schema.payouts.createdAt)
@@ -2316,6 +2460,7 @@ export class FinanceService {
 
       for (const row of lockedRows) {
         if (running >= requested) break;
+        if (row.frozenReason) continue;
         if (params.payoutIds && params.payoutIds.length > 0 && !params.payoutIds.includes(row.id)) {
           continue;
         }

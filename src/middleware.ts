@@ -44,7 +44,7 @@ export function middleware(request: NextRequest) {
 
   const isAdminRoute = pathname.startsWith("/admin");
   const isHostRoute = pathname.startsWith("/host/") || pathname === "/become-a-host";
-  const isUserAccountRoute = ["/trips", "/messages", "/profile"].some((p) => pathname.startsWith(p));
+  const isUserAccountRoute = ["/trips", "/notifications", "/profile"].some((p) => pathname.startsWith(p));
   const isMarketplaceRoute = pathname === "/" || pathname.startsWith("/search") || pathname.startsWith("/stay/");
 
   // 1. Admin route protection: Only admins can access /admin and subroutes
@@ -65,14 +65,14 @@ export function middleware(request: NextRequest) {
   // 3. Host Workspace protection: Requires authenticated and verified session
   if (isHostRoute) {
     if (!sessionToken || !jwtPayload) {
-      const signupUrl = new URL("/signup", request.url);
-      signupUrl.searchParams.set("next", pathname);
-      return NextResponse.redirect(signupUrl);
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("next", pathname);
+      return NextResponse.redirect(loginUrl);
     }
     if (jwtPayload.emailVerified === false) {
-      const signupUrl = new URL("/signup", request.url);
-      signupUrl.searchParams.set("next", pathname);
-      return NextResponse.redirect(signupUrl);
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("next", pathname);
+      return NextResponse.redirect(loginUrl);
     }
     return NextResponse.next();
   }

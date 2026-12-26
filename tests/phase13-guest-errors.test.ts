@@ -26,6 +26,21 @@ describe("phase 13 guest error copy", () => {
       "Payment verification pending"
     )
     assert.equal(guestFlowError(new Error("boom"), "search").title, "Search failed")
-    assert.equal(guestFlowError({ message: "nope", statusCode: 401 }).title, "Authentication required")
+    assert.equal(guestFlowError({ message: "nope", statusCode: 401 }).title, "Sign in required")
+    assert.equal(
+      guestFlowError({ message: "expired", statusCode: 401, code: "SESSION_INVALID" }).title,
+      "Session expired"
+    )
+    assert.equal(
+      guestFlowError({
+        message: "Your host verification must be approved before you can publish listings.",
+        statusCode: 403,
+      }).title,
+      "Verification required"
+    )
+    assert.notEqual(
+      guestFlowError({ message: "Forbidden", statusCode: 403 }).title,
+      "Authentication required"
+    )
   })
 })

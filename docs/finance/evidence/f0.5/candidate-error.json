@@ -1,0 +1,29 @@
+{
+  "caseName": "candidate_grossup_off",
+  "error": "initialize_failed",
+  "initReq": {
+    "email": "f05.candidate_grossup_off@ile-sandbox.test",
+    "amount": 11000000,
+    "currency": "NGN",
+    "reference": "ile_f05_candidate_grossup_off_1795974214943",
+    "callback_url": "https://localhost/paystack/callback",
+    "metadata": {
+      "f05_case": "candidate_grossup_off",
+      "merchandise_naira": 110000,
+      "app_gross_up": false,
+      "fee_estimate": 1777
+    }
+  },
+  "init": {
+    "httpStatus": 400,
+    "json": {
+      "status": false,
+      "message": "\"email\" must be a valid email",
+      "meta": {
+        "nextStep": "Ensure that the value(s) you're passing are valid."
+      },
+      "type": "validation_error",
+      "code": "invalid_params"
+    }
+  }
+}

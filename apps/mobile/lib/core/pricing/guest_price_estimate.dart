@@ -1,8 +1,12 @@
-/// Display-only stay estimate. Mirrors `calculatePaystackFee` in src/lib/utils.ts.
-/// Final payable amount is the server `totalAmount` after the request is created.
-/// Platform commission is intentionally omitted.
+/// Display-only stay estimate.
+///
+/// After FEE-1 / F0.5: merchandise = accommodation (host + Ilé commission embedded).
+/// Paystack fee is customer-borne at checkout (dashboard ON) — shown as an estimate
+/// only, never as an Ilé fee and never written into initialize amount.
+///
+/// Final payable amount is the server `totalAmount` after payment verify.
 const String reviewNoPaymentCopy =
-    'No payment yet. You only pay after the host accepts. This total is an estimate until your request is created.';
+    'No payment yet. You only pay after the host accepts. Merchandise is accommodation only; any Paystack fee is estimated until checkout.';
 
 class GuestPriceEstimate {
   const GuestPriceEstimate({
@@ -11,13 +15,20 @@ class GuestPriceEstimate {
     required this.accommodationSubtotal,
     required this.processingFee,
     required this.estimatedTotal,
+    this.merchandise,
   });
 
   final int nightlyRate;
   final int nights;
   final int accommodationSubtotal;
+  /// Estimated Paystack fee (display only — customer-borne at gateway).
   final int processingFee;
+  /// Merchandise + estimated gateway fee (not the initialize amount).
   final int estimatedTotal;
+  /// Merchandise charged to Paystack initialize (Acc + Ilé). Defaults to subtotal.
+  final int? merchandise;
+
+  int get merchandiseAmount => merchandise ?? accommodationSubtotal;
 
   /// Always false: this object is never the charge amount.
   bool get isFinalPayable => false;
@@ -45,7 +56,9 @@ class GuestPriceEstimate {
       nightlyRate: safeNightly,
       nights: safeNights,
       accommodationSubtotal: subtotal,
+      merchandise: subtotal,
       processingFee: fee,
+      // Guest card estimate ≈ merchandise + customer-borne fee (not app gross-up into Ilé).
       estimatedTotal: subtotal + fee,
     );
   }

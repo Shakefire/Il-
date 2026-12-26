@@ -1,3 +1,4 @@
+import { inboxDeepLinkForGuestTrip } from "../../lib/deep-links"
 import type { EmailPayload } from "./notifications.service"
 import { notifyLifecycleEvent } from "./orchestrator"
 
@@ -9,6 +10,9 @@ export const LIFECYCLE_EMAIL_EVENT = {
   GUEST_HOST_WINDOW_EXPIRED: "GUEST_HOST_WINDOW_EXPIRED",
   GUEST_PAYMENT_WINDOW_EXPIRED: "GUEST_PAYMENT_WINDOW_EXPIRED",
   GUEST_CANCELLED_BEFORE_PAYMENT: "GUEST_CANCELLED_BEFORE_PAYMENT",
+  GUEST_CANCELLED_CONFIRMED: "GUEST_CANCELLED_CONFIRMED",
+  HOST_CANCELLED_CONFIRMED: "HOST_CANCELLED_CONFIRMED",
+  HOST_REQUEST_EXPIRED: "HOST_REQUEST_EXPIRED",
   GUEST_PAYMENT_CONFIRMED: "GUEST_PAYMENT_CONFIRMED",
   GUEST_ARRIVAL_GUIDE: "GUEST_ARRIVAL_GUIDE",
   HOST_BOOKING_CONFIRMED: "HOST_BOOKING_CONFIRMED",
@@ -74,7 +78,7 @@ export const dispatchLifecycleEmail = (
             userId: extras.userId,
             title: inboxTitle,
             body: inboxBody,
-            deepLink: extras.deepLink || `/trips`,
+            deepLink: extras.deepLink || inboxDeepLinkForGuestTrip(bookingId),
           }
         : undefined,
       sms:

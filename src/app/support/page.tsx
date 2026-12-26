@@ -1,7 +1,13 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { api } from "@/lib/api"
+import EmptyState from "@/components/ui/EmptyState"
+import PageHeader from "@/components/ui/PageHeader"
+import StatusChip from "@/components/ui/StatusChip"
+import Button from "@/components/ui/Button"
+import Skeleton from "@/components/ui/Skeleton"
 
 type SupportCase = {
   id: string
@@ -13,7 +19,40 @@ type SupportCase = {
   bookingId?: string | null
 }
 
-const categories = ["BOOKING", "PAYMENT", "REFUND_REQUEST", "LISTING", "ACCESS", "OTHER"]
+const categories = [
+  "BOOKING",
+  "PAYMENT",
+  "REFUND_REQUEST",
+  "LISTING",
+  "ACCESS",
+  "OTHER",
+]
+
+const categoryLabel = (value: string): string => {
+  switch (value) {
+    case "BOOKING":
+      return "Booking"
+    case "PAYMENT":
+      return "Payment"
+    case "REFUND_REQUEST":
+      return "Refund request"
+    case "LISTING":
+      return "Listing"
+    case "ACCESS":
+      return "Arrival / access"
+    default:
+      return "Other"
+  }
+}
+
+const statusTone = (
+  status: string
+): "success" | "warning" | "info" | "critical" | "neutral" => {
+  const value = (status || "").toUpperCase()
+  if (value === "RESOLVED" || value === "CLOSED") return "success"
+  if (value === "OPEN" || value === "PENDING") return "warning"
+  return "neutral"
+}
 
 export default function SupportPage() {
   const [cases, setCases] = useState<SupportCase[]>([])
@@ -32,15 +71,17 @@ export default function SupportPage() {
       const body = await api.getSupportCases()
       setCases(body.cases || [])
       setError(null)
-    } catch (err: any) {
-      setError(err.message || "Sign in to view your support cases.")
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Sign in to view your support cases."
+      setError(msg)
     } finally {
       setLoading(false)
     }
   }
 
   useEffect(() => {
-    load()
+    void load()
   }, [])
 
   const handleSubmit = async () => {
@@ -49,104 +90,149 @@ export default function SupportPage() {
     try {
       await api.createSupportCase({
         category,
-        subject,
-        message,
+        subject: subject.trim(),
+        message: message.trim(),
         bookingId: bookingId.trim() || undefined,
       })
-      setNotice("Request sent. An admin will reply here. This does not issue a refund.")
       setSubject("")
       setMessage("")
       setBookingId("")
+      setNotice("Your message was sent. We will reply in this inbox.")
       await load()
-    } catch (err: any) {
-      setNotice(err.message || "Could not open a case.")
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Could not send your message."
+      setError(msg)
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
-      <h1 className="font-display text-3xl text-[#171717]">Support</h1>
-      <p className="mt-2 text-sm text-[#6B6B67]">
-        Guests and hosts can ask about a booking. Refund requests are reviewed by Ilé admin. Sending a request does not move money.
-      </p>
-      <form
-        className="mt-6 space-y-3 rounded-2xl border border-[#E7E5E0] bg-white p-4"
-        onSubmit={(event) => {
-          event.preventDefault()
-          handleSubmit()
-        }}
-      >
-        <label className="block text-sm font-semibold" htmlFor="support-category">
-          Category
+    <main className="mx-auto max-w-3xl px-4 sm:px-6 py-10 sm:py-14 ile-section-atmosphere min-h-[70vh] space-y-10">
+      <PageHeader
+        eyebrow="Help"
+        title="Support"
+        description="Ask about a booking, payment, or stay. Replies appear here — no accounting jargon."
+        actions={
+          <Link href="/trips" className="ile-btn-secondary">
+            My trips
+          </Link>
+        }
+      />
+
+      <section className="ile-panel p-5 sm:p-6 space-y-4" aria-label="New support request">
+        <h2 className="text-base font-semibold text-primary">New request</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block space-y-1.5 text-sm">
+            <span className="font-medium text-primary">Topic</span>
+            <select
+              className="ile-input"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {categoryLabel(c)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block space-y-1.5 text-sm">
+            <span className="font-medium text-primary">Booking reference (optional)</span>
+            <input
+              className="ile-input"
+              value={bookingId}
+              onChange={(e) => setBookingId(e.target.value)}
+              placeholder="e.g. ILE-…"
+            />
+          </label>
+        </div>
+        <label className="block space-y-1.5 text-sm">
+          <span className="font-medium text-primary">Subject</span>
+          <input
+            className="ile-input"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            placeholder="Short summary"
+          />
         </label>
-        <select
-          id="support-category"
-          value={category}
-          onChange={(event) => setCategory(event.target.value)}
-          className="w-full rounded-lg border border-[#E7E5E0] px-3 py-3 text-base"
+        <label className="block space-y-1.5 text-sm">
+          <span className="font-medium text-primary">Message</span>
+          <textarea
+            className="ile-input !h-auto min-h-[120px] py-3"
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="What happened, and how can we help?"
+          />
+        </label>
+        {notice && (
+          <p className="text-sm text-[var(--status-success-text)]" role="status">
+            {notice}
+          </p>
+        )}
+        {error && (
+          <p className="text-sm text-[var(--status-critical-text)]" role="alert">
+            {error}
+          </p>
+        )}
+        <Button
+          type="button"
+          isLoading={busy}
+          loadingText="Sending…"
+          disabled={!subject.trim() || !message.trim()}
+          onClick={handleSubmit}
         >
-          {categories.map((item) => (
-            <option key={item} value={item}>
-              {item.replaceAll("_", " ")}
-            </option>
+          Send request
+        </Button>
+      </section>
+
+      <section className="space-y-4" aria-label="Your support cases">
+        <h2 className="text-base font-semibold text-primary">Your cases</h2>
+        {loading && (
+          <div className="space-y-3" aria-busy="true">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        )}
+        {!loading && cases.length === 0 && (
+          <EmptyState
+            className="ile-panel"
+            title="No support cases yet"
+            description="When you send a request, it will appear here with any reply from Ilé."
+          />
+        )}
+        {!loading &&
+          cases.map((item) => (
+            <article
+              key={item.id}
+              className="ile-panel p-4 sm:p-5 space-y-2"
+            >
+              <div className="flex flex-wrap items-center gap-2 justify-between">
+                <h3 className="font-semibold text-primary">{item.subject}</h3>
+                <StatusChip
+                  label={item.status.replace(/_/g, " ").toLowerCase()}
+                  tone={statusTone(item.status)}
+                />
+              </div>
+              <p className="text-xs text-primary-muted">
+                {categoryLabel(item.category)}
+                {item.bookingId ? ` · ${item.bookingId}` : ""}
+              </p>
+              <p className="text-sm text-primary-secondary leading-relaxed">
+                {item.message}
+              </p>
+              {item.adminResponse ? (
+                <div className="mt-2 rounded-lg bg-sage px-3 py-2.5 text-sm text-[#1C3D32]">
+                  <p className="text-xs font-semibold uppercase tracking-wide mb-1">
+                    Ilé reply
+                  </p>
+                  <p className="leading-relaxed">{item.adminResponse}</p>
+                </div>
+              ) : null}
+            </article>
           ))}
-        </select>
-        <label className="block text-sm font-semibold" htmlFor="support-subject">
-          Subject
-        </label>
-        <input
-          id="support-subject"
-          value={subject}
-          onChange={(event) => setSubject(event.target.value)}
-          className="w-full rounded-lg border border-[#E7E5E0] px-3 py-3 text-base"
-          required
-        />
-        <label className="block text-sm font-semibold" htmlFor="support-booking">
-          Booking id (optional)
-        </label>
-        <input
-          id="support-booking"
-          value={bookingId}
-          onChange={(event) => setBookingId(event.target.value)}
-          className="w-full rounded-lg border border-[#E7E5E0] px-3 py-3 text-base"
-        />
-        <label className="block text-sm font-semibold" htmlFor="support-message">
-          Message
-        </label>
-        <textarea
-          id="support-message"
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          className="min-h-28 w-full rounded-lg border border-[#E7E5E0] px-3 py-3 text-base"
-          required
-        />
-        <button
-          type="submit"
-          disabled={busy}
-          className="min-h-11 rounded-lg bg-[#0B5D45] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
-        >
-          {busy ? "Sending…" : "Send request"}
-        </button>
-        {notice && <p className="text-sm text-[#4A4A45]">{notice}</p>}
-      </form>
-      {loading && <p className="mt-6 text-sm">Loading your cases…</p>}
-      {error && <p className="mt-6 text-sm text-[#8A3A2A]">{error}</p>}
-      <ul className="mt-6 space-y-3">
-        {cases.map((item) => (
-          <li key={item.id} className="rounded-2xl border border-[#E7E5E0] bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#6B6B67]">
-              {item.category} · {item.status}
-            </p>
-            <h2 className="mt-1 text-lg font-semibold text-[#171717]">{item.subject}</h2>
-            <p className="mt-2 text-sm text-[#171717]">{item.message}</p>
-            {item.adminResponse && (
-              <p className="mt-3 text-sm text-[#0B5D45]">Admin: {item.adminResponse}</p>
-            )}
-          </li>
-        ))}
-      </ul>
+      </section>
     </main>
   )
 }

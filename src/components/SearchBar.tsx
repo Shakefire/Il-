@@ -433,9 +433,9 @@ export default function SearchBar({
               <div className="flex items-center gap-2.5">
                 <MapPin size={18} className="text-[#065F46] shrink-0 mt-0.5" />
                 <div className="overflow-hidden w-full">
-                  <div className="text-[11px] font-bold tracking-wider uppercase text-[#6B6B67]">Where</div>
+                  <div className="text-[11px] font-bold tracking-wider uppercase text-[#6B6B67]">Where are you going?</div>
                   <div className="text-[15px] text-[#171717] font-semibold mt-0.5 truncate flex items-center justify-between">
-                    <span className="truncate">{destination || "Search destinations"}</span>
+                    <span className="truncate">{destination || "Where are you going?"}</span>
                     <ChevronDown size={14} className="text-[#6B6B67] ml-1.5 shrink-0 hidden md:inline" />
                   </div>
                 </div>
@@ -889,11 +889,11 @@ export default function SearchBar({
             <button
               type="button"
               onClick={handleSearch}
-              className="bg-[#065F46] hover:bg-[#044E39] active:scale-[0.99] text-white px-4 lg:px-5 py-3.5 rounded-xl flex items-center justify-center gap-2 transition-all font-semibold text-[14px] lg:text-[15px] shrink-0 shadow-md hover:shadow-lg cursor-pointer"
-              aria-label="Search stays"
+              className="bg-[#065F46] hover:bg-[#044E39] active:scale-[0.99] text-white px-4 lg:px-5 py-3.5 rounded-xl flex items-center justify-center gap-2 transition-all font-semibold text-[14px] lg:text-[15px] shrink-0 shadow-md hover:shadow-lg cursor-pointer whitespace-nowrap"
+              aria-label="Find a Stay"
             >
               <Search size={16} strokeWidth={2.5} />
-              <span className="hidden lg:inline">Search</span>
+              <span className="hidden lg:inline">Find a Stay</span>
             </button>
 
             {/* Guests Popover */}

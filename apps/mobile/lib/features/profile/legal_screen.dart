@@ -72,7 +72,12 @@ class LegalScreen extends StatelessWidget {
             EditorialToolbar(title: title),
             Expanded(
               child: ListView.separated(
-        padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.screenHorizontal,
+                  AppSpacing.screenHorizontal,
+                  AppSpacing.screenHorizontal,
+                  MediaQuery.paddingOf(context).bottom + AppSpacing.xxl,
+                ),
         itemCount: sections.length,
         separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.lg),
         itemBuilder: (BuildContext context, int index) {

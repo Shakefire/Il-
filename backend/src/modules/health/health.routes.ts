@@ -29,7 +29,12 @@ export async function healthRoutes(fastify: FastifyInstance) {
   // Developer-only email probe — blocked in production
   fastify.post("/test-email", async (request, reply) => {
     if (env.NODE_ENV === "production") {
-      return reply.status(404).send({ success: false, error: "Not found" });
+      return reply.status(404).send({
+        success: false,
+        error: "We couldn't find that health check.",
+        message: "We couldn't find that health check.",
+        code: "NOT_FOUND",
+      });
     }
 
     const body = request.body as { to?: string };

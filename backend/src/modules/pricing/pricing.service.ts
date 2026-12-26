@@ -1,12 +1,13 @@
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "../../db/client";
+import { isFeeGrossupDisabled } from "../payments/paystack-fee.util";
 
 export const DEFAULT_COMMISSION_RATE = 0.10; // 10% platform commission
 
 /**
- * Calculates Paystack pass-through processing fee according to official Paystack ratio:
- * 1.5% + 100 NGN (100 NGN waived on micro-transactions under 2,500 NGN),
- * strictly capped at 2,000 NGN maximum per domestic transaction.
+ * Estimates Paystack domestic processing fee (1.5% + ₦100, cap ₦2,000).
+ * After F0.5/F1 this is an ESTIMATE only — charge authority is merchandise;
+ * actual fees come from Paystack verify/webhook.
  */
 export function calculatePaystackFee(subtotal: number): number {
   if (!subtotal || subtotal <= 0) return 0;
@@ -17,6 +18,12 @@ export function calculatePaystackFee(subtotal: number): number {
     fee = Math.ceil((subtotal + 100) / 0.985) - subtotal;
   }
   return fee > 2000 ? 2000 : fee;
+}
+
+/** Chargeable total: merchandise only when dashboard customer fee ON (gross-up disabled). */
+export function resolveChargeableTotal(accommodationSubtotal: number, paystackFeeEstimate: number): number {
+  if (isFeeGrossupDisabled()) return accommodationSubtotal;
+  return accommodationSubtotal + paystackFeeEstimate;
 }
 
 /**
@@ -75,7 +82,7 @@ export function calculateFromHostBase(
   const hostEarnings = safeHostPrice * safeNights;
   const platformCommission = accommodationSubtotal - hostEarnings;
   const paystackFee = calculatePaystackFee(accommodationSubtotal);
-  const totalGuestPayment = accommodationSubtotal + paystackFee;
+  const totalGuestPayment = resolveChargeableTotal(accommodationSubtotal, paystackFee);
 
   return {
     hostBaseNightlyPrice: safeHostPrice,
@@ -88,7 +95,7 @@ export function calculateFromHostBase(
     paystackFee,
     totalGuestPayment,
     cleaningFee: 0,
-    serviceFee: paystackFee,
+    serviceFee: isFeeGrossupDisabled() ? 0 : paystackFee,
   };
 }
 
@@ -118,7 +125,7 @@ export function calculateFromGuestPrice(
   const hostEarnings = hostBasePrice * safeNights;
   const platformCommission = accommodationSubtotal - hostEarnings;
   const paystackFee = calculatePaystackFee(accommodationSubtotal);
-  const totalGuestPayment = accommodationSubtotal + paystackFee;
+  const totalGuestPayment = resolveChargeableTotal(accommodationSubtotal, paystackFee);
 
   return {
     hostBaseNightlyPrice: hostBasePrice,
@@ -131,7 +138,7 @@ export function calculateFromGuestPrice(
     paystackFee,
     totalGuestPayment,
     cleaningFee: 0,
-    serviceFee: paystackFee,
+    serviceFee: isFeeGrossupDisabled() ? 0 : paystackFee,
   };
 }
 
@@ -171,9 +178,9 @@ export function resolveStayPricing(input: {
       platformCommission,
       commissionRate: rate,
       paystackFee,
-      totalGuestPayment: accommodationSubtotal + paystackFee,
+      totalGuestPayment: resolveChargeableTotal(accommodationSubtotal, paystackFee),
       cleaningFee: 0,
-      serviceFee: paystackFee,
+      serviceFee: isFeeGrossupDisabled() ? 0 : paystackFee,
       priceSource: "HOST_BASE",
     };
   }

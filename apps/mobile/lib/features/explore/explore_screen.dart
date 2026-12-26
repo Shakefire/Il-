@@ -6,18 +6,20 @@ import 'package:provider/provider.dart';
 
 import '../../app/app_spacing.dart';
 import '../../core/api/ile_api.dart';
+import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_routes.dart';
 import '../../core/guest_flow_errors.dart';
 import '../../core/models/property.dart';
 import '../../core/state/search_session.dart';
 import '../../core/state/wishlist_store.dart';
+import '../../core/state/notification_inbox_store.dart';
 import '../../core/utils/stay_display.dart';
 import '../../shared/widgets/ile_empty_state.dart';
 import '../../shared/widgets/ile_error_state.dart';
 import '../../shared/widgets/skeleton/property_card_skeleton.dart';
 import '../search/filters_sheet.dart';
 import 'widgets/marketplace_property_card.dart';
-/// Apartment Type definition for the horizontal pill bar
+/// Apartment type filter — Material icons only (no emoji).
 class _ApartmentTypeOption {
   const _ApartmentTypeOption({
     required this.label,
@@ -26,17 +28,17 @@ class _ApartmentTypeOption {
   });
 
   final String label;
-  final String icon;
+  final IconData icon;
   final String? value;
 }
 
 const List<_ApartmentTypeOption> _kApartmentTypes = [
-  _ApartmentTypeOption(label: 'All Stays', icon: '🏠', value: null),
-  _ApartmentTypeOption(label: 'Garden Villa', icon: '🌴', value: 'Garden Villa'),
-  _ApartmentTypeOption(label: 'House', icon: '🏡', value: 'House'),
-  _ApartmentTypeOption(label: 'Penthouse', icon: '👑', value: 'Penthouse'),
-  _ApartmentTypeOption(label: 'Apartment', icon: '🏢', value: 'Apartment'),
-  _ApartmentTypeOption(label: 'Studio', icon: '🛋️', value: 'Studio'),
+  _ApartmentTypeOption(label: 'All Stays', icon: Icons.grid_view_rounded, value: null),
+  _ApartmentTypeOption(label: 'Garden Villa', icon: Icons.cottage_outlined, value: 'Garden Villa'),
+  _ApartmentTypeOption(label: 'House', icon: Icons.home_outlined, value: 'House'),
+  _ApartmentTypeOption(label: 'Penthouse', icon: Icons.apartment_rounded, value: 'Penthouse'),
+  _ApartmentTypeOption(label: 'Apartment', icon: Icons.meeting_room_outlined, value: 'Apartment'),
+  _ApartmentTypeOption(label: 'Studio', icon: Icons.single_bed_outlined, value: 'Studio'),
 ];
 
 /// Marketplace Explore — Booking.com-inspired Architectural Header & Search Flow.
@@ -55,10 +57,12 @@ class _ExploreScreenState extends State<ExploreScreen>
   List<IleProperty> _properties = <IleProperty>[];
   List<String> _types = <String>[];
 
-  // Local occupancy and toggle state
+  // Local occupancy and toggle state — occupancy filter is OFF until the guest
+  // explicitly confirms the occupancy sheet (avoids hiding 1-guest listings).
   int _adults = 2;
   int _children = 0;
   int _bedrooms = 1;
+  bool _occupancyFilterActive = false;
   bool _workFriendly = false;
   bool _petsOnly = false;
   String? _flexibleBadge;
@@ -144,10 +148,12 @@ class _ExploreScreenState extends State<ExploreScreen>
         return false;
       }
 
-      // 3. Guests capacity filter
-      final int totalGuests = _adults + _children;
-      if (totalGuests > property.maxGuests) {
-        return false;
+      // 3. Guests capacity filter — only when occupancy was explicitly chosen
+      if (_occupancyFilterActive) {
+        final int totalGuests = _adults + _children;
+        if (totalGuests > property.maxGuests) {
+          return false;
+        }
       }
 
       // 4. Destination filter
@@ -213,6 +219,7 @@ class _ExploreScreenState extends State<ExploreScreen>
         _adults = res.adults;
         _children = res.children;
         _bedrooms = res.bedrooms;
+        _occupancyFilterActive = true;
         _workFriendly = res.workFriendly;
         _petsOnly = res.petsOnly;
       });
@@ -271,13 +278,20 @@ class _ExploreScreenState extends State<ExploreScreen>
     final WishlistStore wishlist = context.watch<WishlistStore>();
     final List<IleProperty> visible = _visible(session);
     final double topInset = MediaQuery.paddingOf(context).top;
+    int unreadNotifications = 0;
+    try {
+      unreadNotifications =
+          Provider.of<NotificationInboxStore>(context).unreadCount;
+    } catch (_) {
+      unreadNotifications = 0;
+    }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: const Color(0xFFFAF8F5), // Warm Alabaster
+        backgroundColor: const Color(0xFFFAFAF8), // Warm Alabaster
         body: RefreshIndicator(
-          color: const Color(0xFF073B2E),
+          color: const Color(0xFF0B5D45),
           onRefresh: _load,
           child: CustomScrollView(
             controller: _scrollController,
@@ -295,7 +309,7 @@ class _ExploreScreenState extends State<ExploreScreen>
                       ? session.destination.split(',').first.trim()
                       : 'Anywhere',
                   datesLabel: session.hasDates ? session.datesLabel : 'Any dates',
-                  guestsLabel: '${_adults + _children} guests',
+                  guestsLabel: _occupancyFilterActive ? ('${_adults + _children} guests') : 'Add guests',
                   onTapCompactBar: () {
                     _scrollController.animateTo(
                       0,
@@ -305,6 +319,7 @@ class _ExploreScreenState extends State<ExploreScreen>
                   },
                   onTapFilter: _openFilters,
                   onTapNotifications: () => context.push(AppRoutes.notifications),
+                  unreadCount: unreadNotifications,
                 ),
               ),
 
@@ -470,6 +485,7 @@ class _BookingHeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.onTapCompactBar,
     required this.onTapFilter,
     required this.onTapNotifications,
+    this.unreadCount = 0,
   });
 
   final double topInset;
@@ -482,6 +498,7 @@ class _BookingHeaderDelegate extends SliverPersistentHeaderDelegate {
   final VoidCallback onTapCompactBar;
   final VoidCallback onTapFilter;
   final VoidCallback onTapNotifications;
+  final int unreadCount;
 
   static const double _headerContentHeight = 104;
 
@@ -499,7 +516,7 @@ class _BookingHeaderDelegate extends SliverPersistentHeaderDelegate {
   ) {
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xFF073B2E), // Solid Deep Forest Emerald
+        color: Color(0xFF0B5D45), // Solid Deep Forest Emerald
         boxShadow: [
           BoxShadow(
             color: Color.fromRGBO(0, 0, 0, 0.15),
@@ -558,53 +575,86 @@ class _BookingHeaderDelegate extends SliverPersistentHeaderDelegate {
       key: const ValueKey('brand_bar'),
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        const Text(
-          'Ilé',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 26,
-            fontWeight: FontWeight.w700,
-            fontFamily: 'DM Serif Display',
-            letterSpacing: -0.02,
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                width: 34,
+                height: 34,
+                color: Colors.white,
+                padding: const EdgeInsets.all(2),
+                child: Image.asset(
+                  AppAssets.brandLogo,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 9),
+            const Text(
+              'Ilé',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 26,
+                fontWeight: FontWeight.w700,
+                fontFamily: 'DM Serif Display',
+                letterSpacing: -0.02,
+              ),
+            ),
+          ],
         ),
         Row(
           children: [
             Material(
-              color: Colors.transparent,
+              color: const Color(0x33FFFFFF),
               shape: CircleBorder(
                 side: BorderSide(
-                  color: Colors.white.withOpacity(0.28),
+                  color: Colors.white.withValues(alpha: 0.55),
+                  width: 1.2,
                 ),
               ),
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: onTapNotifications,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const SizedBox(
-                      width: 38,
-                      height: 38,
-                      child: Icon(
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    clipBehavior: Clip.none,
+                    children: [
+                      const Icon(
                         Icons.notifications_none_rounded,
                         color: Colors.white,
-                        size: 20,
+                        size: 24,
                       ),
-                    ),
-                    Positioned(
-                      top: 8,
-                      right: 9,
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFD4AF37),
-                          shape: BoxShape.circle,
+                      if (unreadCount > 0)
+                        Positioned(
+                          right: 4,
+                          top: 4,
+                          child: Container(
+                            constraints: const BoxConstraints(minWidth: 16),
+                            height: 16,
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFD4AF37),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              unreadCount > 9 ? '9+' : '$unreadCount',
+                              style: const TextStyle(
+                                color: Color(0xFF141917),
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -639,7 +689,7 @@ class _BookingHeaderDelegate extends SliverPersistentHeaderDelegate {
             children: [
               const Icon(
                 Icons.search_rounded,
-                color: Color(0xFF073B2E),
+                color: Color(0xFF0B5D45),
                 size: 18,
               ),
               const SizedBox(width: 8),
@@ -662,7 +712,7 @@ class _BookingHeaderDelegate extends SliverPersistentHeaderDelegate {
                   width: 28,
                   height: 28,
                   decoration: const BoxDecoration(
-                    color: Color(0xFF073B2E),
+                    color: Color(0xFF0B5D45),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
@@ -685,7 +735,9 @@ class _BookingHeaderDelegate extends SliverPersistentHeaderDelegate {
         oldDelegate.selectedType != selectedType ||
         oldDelegate.destinationLabel != destinationLabel ||
         oldDelegate.datesLabel != datesLabel ||
-        oldDelegate.guestsLabel != guestsLabel;
+        oldDelegate.guestsLabel != guestsLabel ||
+        oldDelegate.unreadCount != unreadCount ||
+        oldDelegate.topInset != topInset;
   }
 }
 
@@ -700,7 +752,7 @@ class _ApartmentTypePill extends StatelessWidget {
     required this.onTap,
   });
 
-  final String icon;
+  final IconData icon;
   final String label;
   final bool isSelected;
   final VoidCallback onTap;
@@ -713,16 +765,16 @@ class _ApartmentTypePill extends StatelessWidget {
       label: label,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(10),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          height: 38,
+          height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
             color: isSelected
-                ? Colors.white.withOpacity(0.18)
+                ? Colors.white.withValues(alpha: 0.18)
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: isSelected ? Colors.white : Colors.transparent,
               width: 1.5,
@@ -731,7 +783,13 @@ class _ApartmentTypePill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(icon, style: const TextStyle(fontSize: 16)),
+              Icon(
+                icon,
+                size: 16,
+                color: isSelected
+                    ? Colors.white
+                    : Colors.white.withValues(alpha: 0.80),
+              ),
               const SizedBox(width: 6),
               Text(
                 label,
@@ -740,7 +798,7 @@ class _ApartmentTypePill extends StatelessWidget {
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                   color: isSelected
                       ? Colors.white
-                      : Colors.white.withOpacity(0.80),
+                      : Colors.white.withValues(alpha: 0.80),
                   letterSpacing: -0.01,
                 ),
               ),
@@ -790,9 +848,9 @@ class _HeroSearchSection extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Color(0xFF073B2E), // Deep Forest Emerald
+            Color(0xFF0B5D45), // Deep Forest Emerald
             Color(0xFF0D4A3B), // Medium Emerald
-            Color(0xFFFAF8F5), // Blends cleanly into Warm Alabaster feed
+            Color(0xFFFAFAF8), // Blends cleanly into Warm Alabaster feed
           ],
           stops: [0.0, 0.72, 1.0],
         ),
@@ -892,7 +950,7 @@ class _HeroSearchSection extends StatelessWidget {
 
                 // ROW 4: Primary Search CTA
                 Material(
-                  color: const Color(0xFF073B2E),
+                  color: const Color(0xFF0B5D45),
                   borderRadius:
                       const BorderRadius.vertical(bottom: Radius.circular(12)),
                   child: InkWell(
@@ -1024,7 +1082,7 @@ class _SearchInputRow extends StatelessWidget {
                               badgeText!,
                               style: const TextStyle(
                                 fontSize: 10.5,
-                                color: Color(0xFF073B2E),
+                                color: Color(0xFF0B5D45),
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -1061,33 +1119,33 @@ class _DestinationItem {
 const List<_DestinationItem> _kTrendingDestinations = [
   _DestinationItem(
     cityDistrict: 'Maitama, Abuja',
-    stateCountry: 'Federal Capital Territory • 18 verified stays',
-    verifiedCount: 18,
+    stateCountry: 'Federal Capital Territory · Nigeria',
+    verifiedCount: 0,
   ),
   _DestinationItem(
     cityDistrict: 'Victoria Island, Lagos',
-    stateCountry: 'Lagos State • 24 verified stays',
-    verifiedCount: 24,
+    stateCountry: 'Lagos State · Nigeria',
+    verifiedCount: 0,
   ),
   _DestinationItem(
     cityDistrict: 'Ikoyi, Lagos',
-    stateCountry: 'Lagos State • 15 verified stays',
-    verifiedCount: 15,
+    stateCountry: 'Lagos State · Nigeria',
+    verifiedCount: 0,
   ),
   _DestinationItem(
     cityDistrict: 'Wuse II, Abuja',
-    stateCountry: 'Federal Capital Territory • 12 verified stays',
-    verifiedCount: 12,
+    stateCountry: 'Federal Capital Territory · Nigeria',
+    verifiedCount: 0,
   ),
   _DestinationItem(
     cityDistrict: 'Asokoro, Abuja',
-    stateCountry: 'Federal Capital Territory • 9 verified stays',
-    verifiedCount: 9,
+    stateCountry: 'Federal Capital Territory · Nigeria',
+    verifiedCount: 0,
   ),
   _DestinationItem(
     cityDistrict: 'Lekki Phase 1, Lagos',
-    stateCountry: 'Lagos State • 20 verified stays',
-    verifiedCount: 20,
+    stateCountry: 'Lagos State · Nigeria',
+    verifiedCount: 0,
   ),
 ];
 
@@ -1176,7 +1234,7 @@ class _DestinationSearchSheetState extends State<_DestinationSearchSheet> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 children: [
-                  const Icon(Icons.search_rounded, color: Color(0xFF073B2E)),
+                  const Icon(Icons.search_rounded, color: Color(0xFF0B5D45)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: TextField(
@@ -1244,7 +1302,7 @@ class _DestinationSearchSheetState extends State<_DestinationSearchSheet> {
                     ),
                     child: const Icon(
                       Icons.location_on_outlined,
-                      color: Color(0xFF073B2E),
+                      color: Color(0xFF0B5D45),
                       size: 22,
                     ),
                   ),
@@ -1436,9 +1494,9 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
             ),
             child: TabBar(
               controller: _tabController,
-              indicatorColor: const Color(0xFF073B2E),
+              indicatorColor: const Color(0xFF0B5D45),
               indicatorWeight: 2.5,
-              labelColor: const Color(0xFF073B2E),
+              labelColor: const Color(0xFF0B5D45),
               unselectedLabelColor: const Color(0xFF6E6B64),
               labelStyle: const TextStyle(
                 fontSize: 14.5,
@@ -1510,7 +1568,7 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
                 ElevatedButton(
                   onPressed: _startDate != null && _endDate != null ? _submitDates : null,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF073B2E),
+                    backgroundColor: const Color(0xFF0B5D45),
                     foregroundColor: Colors.white,
                     disabledBackgroundColor: const Color(0xFFEAE6DF),
                     disabledForegroundColor: const Color(0xFF9E9A90),
@@ -1594,10 +1652,10 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
               labelStyle: TextStyle(
                 fontSize: 12,
                 fontWeight: sel ? FontWeight.w600 : FontWeight.w500,
-                color: sel ? const Color(0xFF073B2E) : const Color(0xFF141917),
+                color: sel ? const Color(0xFF0B5D45) : const Color(0xFF141917),
               ),
               side: BorderSide(
-                color: sel ? const Color(0xFF073B2E) : const Color(0xFFDCD8CE),
+                color: sel ? const Color(0xFF0B5D45) : const Color(0xFFDCD8CE),
               ),
               onSelected: (_) => setState(() => _flexiblePill = pill),
             );
@@ -1665,7 +1723,7 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: isStart || isEnd
-                      ? const Color(0xFF073B2E)
+                      ? const Color(0xFF0B5D45)
                       : isInRange
                           ? const Color(0xFFEBF3F0)
                           : Colors.transparent,
@@ -1681,7 +1739,7 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
                     color: isStart || isEnd
                         ? Colors.white
                         : isInRange
-                            ? const Color(0xFF073B2E)
+                            ? const Color(0xFF0B5D45)
                             : const Color(0xFF141917),
                   ),
                 ),
@@ -1714,7 +1772,7 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
               contentPadding: EdgeInsets.zero,
               leading: Icon(
                 sel ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: sel ? const Color(0xFF073B2E) : const Color(0xFF8A8780),
+                color: sel ? const Color(0xFF0B5D45) : const Color(0xFF8A8780),
               ),
               title: Text(
                 opt,
@@ -1775,7 +1833,7 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: sel
-                          ? const Color(0xFF073B2E)
+                          ? const Color(0xFF0B5D45)
                           : const Color(0xFFD5D0C5),
                       width: sel ? 1.5 : 1,
                     ),
@@ -1786,7 +1844,7 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
                       Icon(
                         Icons.calendar_month_outlined,
                         color: sel
-                            ? const Color(0xFF073B2E)
+                            ? const Color(0xFF0B5D45)
                             : const Color(0xFF6E6B64),
                         size: 22,
                       ),
@@ -1797,7 +1855,7 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
                           color: sel
-                              ? const Color(0xFF073B2E)
+                              ? const Color(0xFF0B5D45)
                               : const Color(0xFF141917),
                         ),
                       ),
@@ -1966,7 +2024,7 @@ class _OccupancySheetState extends State<_OccupancySheet> {
               style: TextStyle(fontSize: 12, color: Color(0xFF6E6B64)),
             ),
             value: _workFriendly,
-            activeColor: const Color(0xFF073B2E),
+            activeColor: const Color(0xFF0B5D45),
             onChanged: (v) => setState(() => _workFriendly = v),
           ),
           const SizedBox(height: 6),
@@ -1985,7 +2043,7 @@ class _OccupancySheetState extends State<_OccupancySheet> {
               style: TextStyle(fontSize: 12, color: Color(0xFF6E6B64)),
             ),
             value: _petsOnly,
-            activeColor: const Color(0xFF073B2E),
+            activeColor: const Color(0xFF0B5D45),
             onChanged: (v) => setState(() => _petsOnly = v),
           ),
           const SizedBox(height: 20),
@@ -2007,7 +2065,7 @@ class _OccupancySheetState extends State<_OccupancySheet> {
                 );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF073B2E),
+                backgroundColor: const Color(0xFF0B5D45),
                 foregroundColor: Colors.white,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -2069,7 +2127,7 @@ class _OccupancySheetState extends State<_OccupancySheet> {
                 icon: Icon(
                   Icons.remove,
                   color: count > min
-                      ? const Color(0xFF073B2E)
+                      ? const Color(0xFF0B5D45)
                       : const Color(0xFFC5C1B8),
                 ),
                 onPressed: count > min ? () => onChanged(count - 1) : null,
@@ -2088,7 +2146,7 @@ class _OccupancySheetState extends State<_OccupancySheet> {
                 icon: Icon(
                   Icons.add,
                   color: count < max
-                      ? const Color(0xFF073B2E)
+                      ? const Color(0xFF0B5D45)
                       : const Color(0xFFC5C1B8),
                 ),
                 onPressed: count < max ? () => onChanged(count + 1) : null,

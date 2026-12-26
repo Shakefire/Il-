@@ -11,8 +11,15 @@ export async function GET(req: NextRequest) {
 
   try {
     const result = await getPublishedProperties({ limit, offset })
+    // Drop any row that failed enrichment/serialization so one bad listing
+    // cannot empty the mobile marketplace feed.
+    const properties = (result.properties || []).filter((p: unknown) => {
+      if (!p || typeof p !== "object") return false
+      const row = p as { id?: unknown }
+      return typeof row.id === "string" && row.id.length > 0
+    })
     return NextResponse.json({
-      properties: result.properties,
+      properties,
       total: result.total,
       page,
       limit,

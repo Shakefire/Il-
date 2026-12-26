@@ -15,6 +15,18 @@ const nextConfig = {
         protocol: "https",
         hostname: "pub-c1c242c15972c98b84e9d48c43d1127f.r2.dev",
       },
+      {
+        protocol: "https",
+        hostname: "il-production.up.railway.app",
+      },
+      {
+        protocol: "https",
+        hostname: "ilestays.ng",
+      },
+      {
+        protocol: "https",
+        hostname: "www.ilestays.ng",
+      },
     ],
   },
   eslint: {
@@ -28,6 +40,35 @@ const nextConfig = {
   // Suppress the Suspense CSR bailout that causes 500s on dynamic client pages
   experimental: {
     missingSuspenseWithCSRBailout: false,
+  },
+  async redirects() {
+    return [
+      {
+        source: "/booking/status/:ref",
+        destination: "/trips?ref=:ref",
+        permanent: false,
+      },
+      {
+        source: "/host/bookings",
+        destination: "/host/dashboard?tab=bookings",
+        permanent: false,
+      },
+      {
+        source: "/host/listings",
+        destination: "/host/dashboard",
+        permanent: false,
+      },
+      {
+        source: "/properties/:id",
+        destination: "/host/dashboard",
+        permanent: false,
+      },
+      {
+        source: "/bookings",
+        destination: "/trips",
+        permanent: false,
+      },
+    ];
   },
   async rewrites() {
     const backendUrl =

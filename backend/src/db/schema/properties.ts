@@ -40,6 +40,10 @@ export const properties = pgTable("properties", {
   parkingDescription: text("parking_description"),
 
   coverImage: text("cover_image").notNull(),
+  /** Guest-facing arrival window, e.g. "2:00 PM". Editable by host; snapshotted onto bookings. */
+  checkInTime: varchar("check_in_time", { length: 20 }),
+  /** Guest-facing checkout deadline, e.g. "11:00 AM". */
+  checkOutTime: varchar("check_out_time", { length: 20 }),
   status: varchar("status", { length: 30 }).notNull().default("PENDING_REVIEW"),
   moderationStatus: varchar("moderation_status", { length: 30 }).notNull().default("NONE"),
   moderationReason: text("moderation_reason"),
@@ -84,6 +88,13 @@ export const propertyImages = pgTable("property_images", {
   storageKey: varchar("storage_key", { length: 255 }),
   displayOrder: integer("display_order").notNull().default(0),
   caption: text("caption"),
+  mediaType: varchar("media_type", { length: 20 }).notNull().default("image"),
+  uploadStatus: varchar("upload_status", { length: 30 }).notNull().default("completed"),
+  thumbUrl: text("thumb_url"),
+  posterUrl: text("poster_url"),
+  widthPx: integer("width_px"),
+  heightPx: integer("height_px"),
+  byteSize: integer("byte_size"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 

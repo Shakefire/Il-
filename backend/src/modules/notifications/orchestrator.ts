@@ -22,6 +22,9 @@ import {
   validateDeviceToken,
   maskRecipient,
 } from "./recipient-validator"
+import { isWithinQuietHours } from "./quiet-hours"
+import { isCriticalCategory } from "./preferences.service"
+import { checkFrequencyCap } from "./frequency-control"
 
 export type OrchestratorChannels = {
   email?: EmailPayload
@@ -48,6 +51,45 @@ async function shouldSend(
   } catch {
     return true
   }
+}
+
+/**
+ * Quiet hours suppress push/SMS for non-critical categories.
+ * Inbox + email still deliver so the centre stays complete.
+ */
+async function shouldDeferForQuietHours(
+  userId: string | undefined,
+  category: string
+): Promise<boolean> {
+  if (!userId) return false
+  if (isCriticalCategory(category)) return false
+  try {
+    const settings = await preferencesService.getUserSettings(userId)
+    return isWithinQuietHours({
+      enabled: settings.quietHoursEnabled,
+      start: settings.quietHoursStart,
+      end: settings.quietHoursEnd,
+      timezone: settings.timezone,
+    })
+  } catch {
+    return false
+  }
+}
+
+async function applyMessagePreview(
+  userId: string | undefined,
+  category: string,
+  body: string
+): Promise<string> {
+  if (!userId) return body
+  if (category !== "message" && category !== "support") return body
+  try {
+    const settings = await preferencesService.getUserSettings(userId)
+    if (!settings.messagePreviewEnabled) return "You have a new message on Ilé."
+  } catch {
+    // keep body
+  }
+  return body
 }
 
 /**
@@ -113,6 +155,11 @@ export function notifyLifecycleEvent(params: {
         return
       }
 
+      const previewBody = await applyMessagePreview(
+        userCheck.value,
+        category,
+        channels.inbox.body
+      )
       await withChannelIdempotency({
         idempotencyKey: inboxKey,
         channel: "inbox",
@@ -126,8 +173,9 @@ export function notifyLifecycleEvent(params: {
           await inboxService.upsertInboxItem({
             userId: userCheck.value,
             eventType: eventStr,
+            category,
             title: channels.inbox!.title,
-            body: channels.inbox!.body,
+            body: previewBody,
             entityType: "booking",
             entityId: bookingId,
             deepLink: channels.inbox!.deepLink || null,
@@ -244,6 +292,19 @@ export function notifyLifecycleEvent(params: {
     }
 
     try {
+      if (await shouldDeferForQuietHours(inboxUserId, category)) {
+        await recordSkippedDelivery({
+          idempotencyKey: smsKey,
+          channel: "sms",
+          eventType: eventStr,
+          entityType: "booking",
+          entityId: bookingId,
+          userId: inboxUserId,
+          recipient: phoneCheck.value,
+          reason: "Deferred: quiet hours",
+        })
+        return
+      }
       const allowSms = await shouldSend(inboxUserId, category, "smsEnabled")
       if (!allowSms) {
         await recordSkippedDelivery({
@@ -286,6 +347,19 @@ export function notifyLifecycleEvent(params: {
     const userId = channels.inbox.userId
 
     try {
+      if (await shouldDeferForQuietHours(userId, category)) {
+        await recordSkippedDelivery({
+          idempotencyKey: `${baseKey}:push`,
+          channel: "push",
+          eventType: eventStr,
+          entityType: "booking",
+          entityId: bookingId,
+          userId,
+          recipient: userId,
+          reason: "Deferred: quiet hours",
+        })
+        return
+      }
       const allowPush = await shouldSend(userId, category, "pushEnabled")
       if (!allowPush) {
         await recordSkippedDelivery({
@@ -315,6 +389,8 @@ export function notifyLifecycleEvent(params: {
         })
         return
       }
+
+      const pushBody = await applyMessagePreview(userId, category, channels.inbox.body)
 
       for (const device of tokens) {
         const isWeb = device.platform === "web"
@@ -352,15 +428,23 @@ export function notifyLifecycleEvent(params: {
               return sendWebPush({
                 endpoint: tokenValidation.value,
                 title: channels.inbox!.title,
-                body: channels.inbox!.body,
-                data: { bookingId, event: eventStr },
+                body: pushBody,
+                data: { bookingId, event: eventStr, category },
               })
             }
             return sendFcmPush({
               token: tokenValidation.value,
               title: channels.inbox!.title,
-              body: channels.inbox!.body,
-              data: { bookingId, event: eventStr },
+              body: pushBody,
+              category,
+              data: {
+                bookingId,
+                event: eventStr,
+                category,
+                entityType: "booking",
+                entityId: bookingId,
+                deepLink: channels.inbox!.deepLink || `/trips?bookingId=${encodeURIComponent(bookingId)}`,
+              },
               userId,
             })
           },
@@ -438,6 +522,11 @@ export function notifyUserEvent(params: {
         return
       }
 
+      const previewBody = await applyMessagePreview(
+        userCheck.value,
+        category,
+        channels.inbox.body
+      )
       await withChannelIdempotency({
         idempotencyKey: inboxKey,
         channel: "inbox",
@@ -451,8 +540,9 @@ export function notifyUserEvent(params: {
           await inboxService.upsertInboxItem({
             userId: userCheck.value,
             eventType: eventStr,
+            category,
             title: channels.inbox!.title,
-            body: channels.inbox!.body,
+            body: previewBody,
             entityType,
             entityId,
             deepLink: channels.inbox!.deepLink || null,
@@ -516,6 +606,25 @@ export function notifyUserEvent(params: {
         return
       }
 
+      const freqEmail = await checkFrequencyCap({
+        userId,
+        eventType: eventStr,
+        channel: "email",
+      })
+      if (freqEmail.suppressed) {
+        await recordSkippedDelivery({
+          idempotencyKey: emailKey,
+          channel: "email",
+          eventType: eventStr,
+          entityType,
+          entityId,
+          userId,
+          recipient: emailCheck.value,
+          reason: freqEmail.reason || "Suppressed: frequency cap",
+        })
+        return
+      }
+
       await sendEmail({
         ...channels.email,
         to: emailCheck.value,
@@ -564,6 +673,19 @@ export function notifyUserEvent(params: {
     }
 
     try {
+      if (await shouldDeferForQuietHours(userId, category)) {
+        await recordSkippedDelivery({
+          idempotencyKey: smsKey,
+          channel: "sms",
+          eventType: eventStr,
+          entityType,
+          entityId,
+          userId,
+          recipient: phoneCheck.value,
+          reason: "Deferred: quiet hours",
+        })
+        return
+      }
       const allowSms = await shouldSend(userId, category, "smsEnabled")
       if (!allowSms) {
         await recordSkippedDelivery({
@@ -605,6 +727,19 @@ export function notifyUserEvent(params: {
     if (channels.push === false || !userId) return
 
     try {
+      if (await shouldDeferForQuietHours(userId, category)) {
+        await recordSkippedDelivery({
+          idempotencyKey: `${baseKey}:push`,
+          channel: "push",
+          eventType: eventStr,
+          entityType,
+          entityId,
+          userId,
+          recipient: userId,
+          reason: "Deferred: quiet hours",
+        })
+        return
+      }
       const allowPush = await shouldSend(userId, category, "pushEnabled")
       if (!allowPush) {
         await recordSkippedDelivery({
@@ -616,6 +751,25 @@ export function notifyUserEvent(params: {
           userId,
           recipient: userId,
           reason: "Muted by user push preference",
+        })
+        return
+      }
+
+      const freqPush = await checkFrequencyCap({
+        userId,
+        eventType: eventStr,
+        channel: "push",
+      })
+      if (freqPush.suppressed) {
+        await recordSkippedDelivery({
+          idempotencyKey: `${baseKey}:push`,
+          channel: "push",
+          eventType: eventStr,
+          entityType,
+          entityId,
+          userId,
+          recipient: userId,
+          reason: freqPush.reason || "Suppressed: frequency cap",
         })
         return
       }
@@ -636,7 +790,8 @@ export function notifyUserEvent(params: {
       }
 
       const title = channels.inbox?.title || String(eventStr).replace(/_/g, " ")
-      const body = channels.inbox?.body || "You have a new update on Ilé."
+      const rawBody = channels.inbox?.body || "You have a new update on Ilé."
+      const body = await applyMessagePreview(userId, category, rawBody)
 
       for (const device of tokens) {
         const isWeb = device.platform === "web"
@@ -675,14 +830,21 @@ export function notifyUserEvent(params: {
                 endpoint: tokenValidation.value,
                 title,
                 body,
-                data: { event: eventStr, entityId },
+                data: { event: eventStr, entityId, category },
               })
             }
             return sendFcmPush({
               token: tokenValidation.value,
               title,
               body,
-              data: { event: eventStr, entityId },
+              category,
+              data: {
+                event: eventStr,
+                entityType,
+                entityId,
+                category,
+                deepLink: channels.inbox?.deepLink || "/notifications",
+              },
               userId,
             })
           },

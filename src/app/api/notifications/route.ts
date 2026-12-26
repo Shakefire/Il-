@@ -16,6 +16,7 @@ export async function GET(req: NextRequest) {
     unreadOnly:
       searchParams.get("unreadOnly") === "true" ||
       searchParams.get("unreadOnly") === "1",
+    category: searchParams.get("category") || undefined,
   });
 
   return NextResponse.json({

@@ -12,11 +12,25 @@ const setProcessEnv = (key: string, value: string): void => {
 
 const getProcessEnv = (key: string): string | undefined => process.env[key];
 
-// Load .env from project root or parent directory.
+// Load env files with Next.js-compatible precedence:
+// true process.env (OS / platform) wins; among files, .env.local overrides .env.
 // Preserve an explicit NODE_ENV=test so suites are not flipped to production by .env.
 const priorNodeEnv = getProcessEnv("NODE" + "_ENV");
-dotenv.config({ path: path.resolve(process.cwd(), ".env") });
-dotenv.config({ path: path.resolve(process.cwd(), "../.env") });
+const priorEnvSnapshot: Record<string, string | undefined> = { ...process.env };
+const loadEnvFile = (relativePath: string, override: boolean): void => {
+  dotenv.config({ path: path.resolve(process.cwd(), relativePath), override });
+};
+loadEnvFile(".env", false);
+loadEnvFile(".env.local", true);
+loadEnvFile("../.env", false);
+loadEnvFile("../.env.local", true);
+// Restore keys that were already set before file loads (platform / shell wins).
+for (const key of Object.keys(priorEnvSnapshot)) {
+  const priorValue = priorEnvSnapshot[key];
+  if (priorValue !== undefined) {
+    setProcessEnv(key, priorValue);
+  }
+}
 if (priorNodeEnv === "test") {
   setProcessEnv("NODE" + "_ENV", "test");
 }
@@ -80,6 +94,11 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === "true" || v === "1"),
+  /** When true (default after F0.5), initialize amount = merchandise only; dashboard customer fee ON. */
+  FEE_GROSSUP_DISABLED: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v === null || v === "" ? true : v === "true" || v === "1")),
 
   // ─── Frontend ───
   FRONTEND_URL: z.string().url().default("https://ilestays.ng"),

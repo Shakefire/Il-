@@ -31,10 +31,12 @@ BEGIN
 
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'payouts') THEN
     ALTER TABLE payouts DROP CONSTRAINT IF EXISTS payouts_booking_id_bookings_id_fk;
+    ALTER TABLE payouts DROP CONSTRAINT IF EXISTS payouts_booking_id_fkey;
     ALTER TABLE payouts
       ADD CONSTRAINT payouts_booking_id_bookings_id_fk
       FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE RESTRICT;
     ALTER TABLE payouts DROP CONSTRAINT IF EXISTS payouts_host_id_users_id_fk;
+    ALTER TABLE payouts DROP CONSTRAINT IF EXISTS payouts_host_id_fkey;
     ALTER TABLE payouts
       ADD CONSTRAINT payouts_host_id_users_id_fk
       FOREIGN KEY (host_id) REFERENCES users(id) ON DELETE RESTRICT;
@@ -42,6 +44,7 @@ BEGIN
 
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'refunds') THEN
     ALTER TABLE refunds DROP CONSTRAINT IF EXISTS refunds_booking_id_bookings_id_fk;
+    ALTER TABLE refunds DROP CONSTRAINT IF EXISTS refunds_booking_id_fkey;
     ALTER TABLE refunds
       ADD CONSTRAINT refunds_booking_id_bookings_id_fk
       FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE RESTRICT;

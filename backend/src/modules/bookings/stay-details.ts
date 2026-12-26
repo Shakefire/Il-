@@ -32,16 +32,24 @@ function storedTimes(things: unknown): { checkInAfter: string | null; checkOutBe
  * Arrival notes and dates only — no digital access pass or gate clearance.
  * Does not invent gate codes, wifi, or coordinates.
  */
-export async function getStayDetails(bookingIdOrRef: string, userId: string) {
-  if (!userId) throw httpError(401, "Sign in to view stay details.")
+export async function getStayDetails(
+  bookingIdOrRef: string,
+  userId?: string | null,
+  accessToken?: string | null
+) {
+  if (!userId && !accessToken) throw httpError(401, "Sign in to view stay details.")
 
   const db = getDb()
-  const [actor] = await db
-    .select({ id: schema.users.id, role: schema.users.role })
-    .from(schema.users)
-    .where(eq(schema.users.id, userId))
-    .limit(1)
-  if (!actor) throw httpError(401, "Sign in to view stay details.")
+  let actor: { id: string; role: string } | null = null
+  if (userId) {
+    const [row] = await db
+      .select({ id: schema.users.id, role: schema.users.role })
+      .from(schema.users)
+      .where(eq(schema.users.id, userId))
+      .limit(1)
+    actor = row || null
+  }
+  if (!actor && !accessToken) throw httpError(401, "Sign in to view stay details.")
 
   const [booking] = await db
     .select()
@@ -57,10 +65,11 @@ export async function getStayDetails(bookingIdOrRef: string, userId: string) {
     .limit(1)
   if (!property) throw httpError(404, "Booking not found.")
 
-  const isAdmin = actor.role === "admin"
-  const isGuest = booking.guestId === actor.id
-  const isHost = property.hostId === actor.id
-  if (!isAdmin && !isGuest && !isHost) throw httpError(404, "Booking not found.")
+  const isAdmin = actor?.role === "admin"
+  const isGuest = !!actor && booking.guestId === actor.id
+  const isHost = !!actor && property.hostId === actor.id
+  const hasValidToken = !!accessToken && !!booking.accessToken && booking.accessToken === accessToken
+  if (!isAdmin && !isGuest && !isHost && !hasValidToken) throw httpError(404, "Booking not found.")
 
   if (!STAY_STATUSES.has(booking.status)) {
     throw httpError(

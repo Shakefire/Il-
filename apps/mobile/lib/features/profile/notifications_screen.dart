@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -10,14 +11,31 @@ import '../../core/api/ile_api.dart';
 import '../../core/constants/app_routes.dart';
 import '../../core/guest_flow_errors.dart';
 import '../../core/push/push_messaging_service.dart';
+import '../../core/services/notification_router.dart';
+import '../../shared/widgets/editorial_chrome.dart';
 import '../../shared/widgets/ile_circular_back_button.dart';
 import '../../shared/widgets/ile_empty_state.dart';
+import '../../shared/widgets/ile_error_state.dart';
 import '../../shared/widgets/ile_loading_indicator.dart';
 import '../../shared/widgets/skeleton/skeleton_text.dart';
 
-/// In-app notification inbox backed by `/api/notifications`.
+const List<String> _filters = <String>[
+  'all',
+  'unread',
+  'bookings',
+  'payments',
+  'reminders',
+  'support',
+  'promotions',
+  'updates',
+];
+
+/// In-app notification centre backed by `/api/notifications`.
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key});
+  const NotificationsScreen({super.key, this.embedded = false});
+
+  /// True when shown as the root Alerts tab inside [MarketplaceShell].
+  final bool embedded;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -27,6 +45,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   bool _loading = true;
   bool _enablingPush = false;
   String? _error;
+  String _filter = 'all';
   List<Map<String, dynamic>> _items = <Map<String, dynamic>>[];
   int _unread = 0;
 
@@ -43,12 +62,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (!mounted) return;
     setState(() => _enablingPush = false);
     final String message = switch (result) {
-      PushEnableResult.enabled => 'Push alerts enabled on this device',
-      PushEnableResult.denied => 'Notification permission was denied',
+      PushEnableResult.enabled => 'Push alerts enabled on this device.',
+      PushEnableResult.denied =>
+        'Notifications are turned off for Ilé in your phone settings.',
       PushEnableResult.unavailable =>
-        'Push is not configured yet (Firebase options missing)',
-      PushEnableResult.noToken => 'Could not obtain a device push token',
-      PushEnableResult.failed => 'Could not enable push alerts',
+        'Push alerts are not available on this device right now.',
+      PushEnableResult.noToken => 'Could not connect push alerts right now.',
+      PushEnableResult.failed => 'Could not enable push alerts. Please try again.',
     };
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
@@ -70,7 +90,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         return;
       }
       final Map<String, dynamic> body =
-          await context.read<IleApi>().getNotifications();
+          await context.read<IleApi>().getNotifications(
+                category: _filter == 'unread' ? null : _filter,
+                unreadOnly: _filter == 'unread',
+              );
       final List<dynamic> raw =
           (body['notifications'] as List<dynamic>?) ?? <dynamic>[];
       if (!mounted) return;
@@ -111,39 +134,158 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       } catch (_) {}
     }
     final String? deepLink = item['deepLink'] as String?;
-    if (deepLink != null && deepLink.contains('/bookings/')) {
-      final String bookingId = deepLink.split('/').last;
-      if (bookingId.isNotEmpty && mounted) {
-        context.push(AppRoutes.reservationStatusPath(bookingId));
-      }
+    if (deepLink != null && deepLink.isNotEmpty && mounted) {
+      NotificationRouter.navigate(
+        context: context,
+        isAuthenticated: true,
+        deepLink: deepLink,
+        entityType: item['entityType'] as String?,
+        entityId: item['entityId'] as String?,
+        eventType: item['eventType'] as String?,
+      );
     }
     await _load();
   }
 
+  Map<String, List<Map<String, dynamic>>> _groupByDay(
+    List<Map<String, dynamic>> items,
+  ) {
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    final DateTime yesterday = today.subtract(const Duration(days: 1));
+    final Map<String, List<Map<String, dynamic>>> groups =
+        <String, List<Map<String, dynamic>>>{
+      'Today': <Map<String, dynamic>>[],
+      'Yesterday': <Map<String, dynamic>>[],
+      'Earlier': <Map<String, dynamic>>[],
+    };
+    for (final Map<String, dynamic> item in items) {
+      final DateTime? created = DateTime.tryParse('${item['createdAt'] ?? ''}');
+      if (created == null) {
+        groups['Earlier']!.add(item);
+        continue;
+      }
+      final DateTime day = DateTime(created.year, created.month, created.day);
+      if (day == today) {
+        groups['Today']!.add(item);
+      } else if (day == yesterday) {
+        groups['Yesterday']!.add(item);
+      } else {
+        groups['Earlier']!.add(item);
+      }
+    }
+    return groups;
+  }
+
+  Widget _buildOverflowMenu() {
+    return PopupMenuButton<String>(
+      tooltip: 'Notification actions',
+      icon: const Icon(Icons.more_horiz_rounded, color: EditorialColors.ink),
+      onSelected: (String value) {
+        if (value == 'preferences') {
+          context.push(AppRoutes.notificationPreferences);
+        } else if (value == 'push' && !_enablingPush) {
+          _handleEnablePush();
+        } else if (value == 'mark_all') {
+          _markAllRead();
+        }
+      },
+      itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+        if (_unread > 0)
+          const PopupMenuItem<String>(
+            value: 'mark_all',
+            child: Text('Mark all as read'),
+          ),
+        PopupMenuItem<String>(
+          value: 'push',
+          enabled: !_enablingPush,
+          child: Text(_enablingPush ? 'Enabling alerts…' : 'Enable push alerts'),
+        ),
+        const PopupMenuItem<String>(
+          value: 'preferences',
+          child: Text('Notification settings'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final Widget filterBar = SizedBox(
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenHorizontal),
+        itemCount: _filters.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (BuildContext context, int index) {
+          final String key = _filters[index];
+          final bool selected = _filter == key;
+          return FilterChip(
+            label: Text(key[0].toUpperCase() + key.substring(1)),
+            selected: selected,
+            onSelected: (_) {
+              setState(() => _filter = key);
+              _load();
+            },
+          );
+        },
+      ),
+    );
+
+    if (widget.embedded) {
+      return Scaffold(
+        backgroundColor: EditorialColors.background,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              EditorialToolbar(
+                title: 'Alerts',
+                explorePill: true,
+                trailing: _buildOverflowMenu(),
+              ),
+              filterBar,
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _load,
+                  child: _buildBody(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         backgroundColor: AppColors.background,
+        foregroundColor: AppColors.foreground,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         leading: const IleCircularBackButton(),
-        title: Text('Notifications', style: AppTypography.cardTitle),
+        title: Text('Notifications', style: AppTypography.screenTitle),
         actions: [
-          TextButton(
-            onPressed: _enablingPush ? null : _handleEnablePush,
-            child: Text(_enablingPush ? 'Enabling…' : 'Enable push'),
+          IconButton(
+            tooltip: 'Notification settings',
+            onPressed: () => context.push(AppRoutes.notificationPreferences),
+            icon: const Icon(Icons.tune_rounded),
           ),
-          if (_unread > 0)
-            TextButton(
-              onPressed: _markAllRead,
-              child: const Text('Mark all read'),
-            ),
+          _buildOverflowMenu(),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: _buildBody(),
+      body: Column(
+        children: [
+          filterBar,
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _load,
+              child: _buildBody(),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -160,18 +302,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       );
     }
     if (_error != null) {
-      return ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
-        children: [
-          IleEmptyState(
-            title: 'Could not load notifications',
-            message: _error!,
-            icon: Icons.error_outline_rounded,
-            actionLabel: 'Retry',
-            onAction: _load,
-          ),
-        ],
+      return IleErrorState(
+        title: 'Could not load notifications',
+        message: _error!,
+        onRetry: _load,
       );
     }
 
@@ -206,51 +340,76 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               IleEmptyState(
                 title: 'No notifications yet',
                 message:
-                    'When hosts respond or payment updates arrive, they will show up here.',
+                    'Booking confirmations, host updates, and payment receipts will appear here.',
                 icon: Icons.notifications_none_rounded,
               ),
             ],
           );
         }
-        return ListView.separated(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
-          itemCount: _items.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (context, index) {
-            final Map<String, dynamic> item = _items[index];
+
+        final Map<String, List<Map<String, dynamic>>> groups =
+            _groupByDay(_items);
+        final List<Widget> children = <Widget>[];
+        for (final String label in groups.keys) {
+          final List<Map<String, dynamic>> section = groups[label]!;
+          if (section.isEmpty) continue;
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 8),
+              child: Text(label, style: AppTypography.supporting),
+            ),
+          );
+          for (final Map<String, dynamic> item in section) {
             final bool unread = item['readAt'] == null;
-            return Material(
-              color: unread
-                  ? AppColors.surfaceMuted
-                  : AppColors.background,
-              borderRadius: BorderRadius.circular(12),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => _openItem(item),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${item['title'] ?? 'Update'}',
-                        style: AppTypography.cardTitle.copyWith(
-                          fontWeight:
-                              unread ? FontWeight.w700 : FontWeight.w500,
-                        ),
+            children.add(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Material(
+                  color: unread
+                      ? AppColors.surfaceMuted
+                      : AppColors.background,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => _openItem(item),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${item['title'] ?? 'Update'}',
+                            style: AppTypography.cardTitle.copyWith(
+                              fontWeight:
+                                  unread ? FontWeight.w700 : FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${item['body'] ?? ''}',
+                            style: AppTypography.supporting,
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${item['body'] ?? ''}',
-                        style: AppTypography.supporting,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             );
-          },
+          }
+        }
+
+        return ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.screenHorizontal,
+            AppSpacing.sm,
+            AppSpacing.screenHorizontal,
+            widget.embedded
+                ? EditorialLayout.dockClearance(context) + 24
+                : AppSpacing.xxl,
+          ),
+          children: children,
         );
       },
     );

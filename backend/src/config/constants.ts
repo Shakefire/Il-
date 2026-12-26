@@ -95,6 +95,36 @@ export const ACTIVE_HOLD_STATUSES = [
   BOOKING_STATUS.CONFIRMED,
 ] as const;
 
+/**
+ * Availability block types.
+ * Only RESERVATION means a payment-confirmed stay.
+ * REQUEST_HOLD / PAYMENT_HOLD temporarily block purchase; they are not confirmed.
+ */
+export const AVAILABILITY_BLOCK_TYPE = {
+  /** Guest request awaiting host (120s) — temporary inventory hold */
+  REQUEST_HOLD: "REQUEST_HOLD",
+  /** Host accepted; guest has 10m to pay — temporary hold, NOT confirmed */
+  PAYMENT_HOLD: "PAYMENT_HOLD",
+  /** Paystack-verified CONFIRMED stay only */
+  RESERVATION: "RESERVATION",
+  /** Host-created manual calendar block (no booking) */
+  MANUAL_BLOCK: "MANUAL_BLOCK",
+  /** Legacy alias still accepted when reading older rows */
+  BLOCKED: "BLOCKED",
+} as const;
+
+/** Temporary (unconfirmed) hold block types */
+export const TEMPORARY_HOLD_BLOCK_TYPES = [
+  AVAILABILITY_BLOCK_TYPE.REQUEST_HOLD,
+  AVAILABILITY_BLOCK_TYPE.PAYMENT_HOLD,
+] as const;
+
+/** Host manual blocks (current + legacy) */
+export const MANUAL_BLOCK_TYPES = [
+  AVAILABILITY_BLOCK_TYPE.MANUAL_BLOCK,
+  AVAILABILITY_BLOCK_TYPE.BLOCKED,
+] as const;
+
 /** Host response values recorded on bookings.host_response */
 export const HOST_RESPONSE = {
   ACCEPTED: "ACCEPTED",
@@ -129,7 +159,8 @@ export const PAYMENT_STATUS = {
 } as const;
 
 // ─── Nigerian Property Types ───
-export const PROPERTY_TYPES = [
+export { APARTMENT_TYPES as PROPERTY_TYPES, normalizeApartmentType } from "../lib/apartment-types";
+export const PROPERTY_TYPES_LEGACY = [
   "Apartment",
   "House",
   "Villa",
@@ -140,6 +171,10 @@ export const PROPERTY_TYPES = [
   "Penthouse",
   "Duplex",
   "Bungalow",
+  "Self-Contain",
+  "Mini Flat",
+  "Standard Flat (2–4 bed)",
+  "Shared Apt/Room",
 ] as const;
 
 // ─── Space Types ───

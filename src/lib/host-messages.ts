@@ -13,7 +13,7 @@ import {
 export const HostMessages = {
   overviewTitle: "Your listings and earnings",
   overviewBody:
-    "Guest list prices include Ilé’s platform fee. Your earnings use the host amount saved on each confirmed stay.",
+    "Guest prices include Ilé’s service fee. Your earnings reflect your nightly rate on each confirmed stay.",
   respondNow: "Respond now",
   manageListings: "Manage listings",
   identityStatus: "Identity verification",
@@ -26,7 +26,7 @@ export const HostMessages = {
   paidToBank: IleTerms.paidToBank,
   noPayoutsTitle: "No payouts yet",
   noPayoutsBody:
-    "After a stay is confirmed and settlement rules are met, your host earnings appear here. Held amounts are not yet ready to withdraw.",
+    "Your earnings appear here once a stay is confirmed. Held earnings become available according to Ilé’s payout schedule.",
   noRequestsTitle: "No open requests",
   noRequestsBody:
     "When a guest requests your stay, you’ll have a short window to accept or decline.",
@@ -38,7 +38,7 @@ export const HostMessages = {
     "Withdrawals need a verified Nigerian bank account. Saving an account does not send money by itself.",
   withdrawAvailable: "Withdraw available",
   earningsReleaseNote:
-    "Earnings release follows settlement rules for your payout mode — held funds are not spendable yet.",
+    "Your earnings become available according to Ilé’s payout schedule. Held amounts aren’t ready to withdraw yet.",
   requestAwaitingTitle: "Booking request waiting for you",
   kycIncompleteTitle: "Identity verification incomplete",
   waitingForYourResponse: "Waiting for your response",

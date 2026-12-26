@@ -10,7 +10,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 })
   }
   const preferences = await preferencesService.listForUser(session.userId)
-  return NextResponse.json({ success: true, preferences })
+  const settings = await preferencesService.getUserSettings(session.userId)
+  return NextResponse.json({ success: true, preferences, settings })
 }
 
 export async function PATCH(req: NextRequest) {

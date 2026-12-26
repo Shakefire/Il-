@@ -14,6 +14,7 @@ import crypto from "crypto";
 import path from "path";
 import fs from "fs";
 import { Readable } from "stream";
+import { streamingUrlForKey } from "../../lib/media-url";
 
 export interface UploadResult {
   success: boolean;
@@ -238,11 +239,9 @@ async function uploadToR2(
 
     await client.send(command);
 
-    // If a custom public CDN domain is configured, use it.
-    // Otherwise route through our Fastify streaming image endpoint so images always display.
-    const url = env.R2_PUBLIC_URL
-      ? `${env.R2_PUBLIC_URL.replace(/\/+$/, "")}/${key}`
-      : `/api/uploads/image?key=${encodeURIComponent(key)}`;
+    // Prefer durable streaming URL (absolute) so mobile + web both resolve.
+    // R2_PUBLIC_URL only when explicitly configured as a public CDN.
+    const url = streamingUrlForKey(key);
 
     return { success: true, url, storageKey: key };
   } catch (err: any) {
@@ -288,7 +287,8 @@ async function uploadToLocal(buffer: Buffer, key: string, _mimeType: string): Pr
 
     fs.writeFileSync(filePath, buffer);
 
-    const url = `/uploads/${key}`;
+    // Prefer streaming endpoint so Next rewrite + mobile absolute URLs work.
+    const url = streamingUrlForKey(key);
     return { success: true, url, storageKey: key };
   } catch (err) {
     console.error("[Local] Upload error:", err);

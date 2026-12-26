@@ -27,8 +27,24 @@ import {
   LIFECYCLE_EMAIL_EVENT,
 } from "../notifications/lifecycle-notify";
 import { notifyUserEvent } from "../notifications/orchestrator";
+import {
+  formatCatalogueDate,
+  renderCatalogue,
+} from "../notifications/catalogue";
+import { inboxService } from "../notifications/inbox.service";
+import { remindersService } from "../notifications/reminders.service";
 import { recordBookingAudit } from "../../lib/booking-audit";
 import { LedgerService } from "../finance/ledger.service";
+import { AVAILABILITY_BLOCK_TYPE } from "../../config/constants";
+import {
+  amountsAssociate,
+  extractPaystackFeesNaira,
+  isFeeGrossupDisabled,
+} from "./paystack-fee.util";
+import {
+  proposeRefundForLatePayment,
+  buildSnapshotFromBooking,
+} from "../finance/refund-calculator.service";
 
 export interface PaymentInitResult {
   success: boolean;
@@ -110,15 +126,52 @@ const notifyLatePaymentReconciliation = (params: {
 
 /** Paystack success must match this booking, guest, and amount. Missing metadata is not a mismatch. */
 export function paymentAssociationProblem(
-  data: { paidAmountNaira: number; currency: string; rawPayload?: string },
-  booking: { id: string; totalAmount: number; guestEmail: string }
+  data: {
+    paidAmountNaira: number
+    currency: string
+    rawPayload?: string
+    gatewayFeesNaira?: number
+  },
+  booking: {
+    id: string
+    totalAmount: number
+    guestEmail: string
+    accommodationSubtotal?: number | null
+    paystackFeeAmount?: number | null
+    serviceFee?: number | null
+  }
 ): string | null {
   if (!data.currency || data.currency.toUpperCase() !== "NGN") {
     return `currency ${data.currency || "missing"}`;
   }
-  if (Math.abs(Number(data.paidAmountNaira) - Number(booking.totalAmount)) > 1) {
-    return `amount ${data.paidAmountNaira} != ${booking.totalAmount}`;
+  const merchandise =
+    Number(booking.accommodationSubtotal) > 0
+      ? Number(booking.accommodationSubtotal)
+      : Math.max(
+          0,
+          Number(booking.totalAmount) -
+            Number(booking.paystackFeeAmount || booking.serviceFee || 0)
+        )
+  let gatewayFees = Number(data.gatewayFeesNaira || 0)
+  if (!gatewayFees && data.rawPayload) {
+    try {
+      const parsed = JSON.parse(data.rawPayload)
+      const node = parsed?.data && typeof parsed.data === "object" ? parsed.data : parsed
+      gatewayFees = extractPaystackFeesNaira(node).gatewayFeesNaira
+    } catch {
+      /* ignore */
+    }
   }
+  if (!gatewayFees && Number(booking.paystackFeeAmount) > 0) {
+    gatewayFees = Number(booking.paystackFeeAmount)
+  }
+  const assoc = amountsAssociate({
+    paidAmountNaira: data.paidAmountNaira,
+    merchandiseNaira: merchandise,
+    gatewayFeesNaira: gatewayFees,
+    bookingTotalAmount: booking.totalAmount,
+  })
+  if (!assoc.ok) return assoc.reason || "amount mismatch"
   if (!data.rawPayload) return null;
   try {
     const parsed = JSON.parse(data.rawPayload);
@@ -173,7 +226,8 @@ function publicPaymentBooking(booking: any, property?: any) {
 
 export async function initializeBookingPayment(
   bookingIdOrRef: string,
-  accessToken?: string
+  accessToken?: string,
+  userId?: string
 ): Promise<PaymentInitResult> {
   const db = getDb();
 
@@ -198,8 +252,12 @@ export async function initializeBookingPayment(
     };
   }
 
-  // IDOR & Access Token Authorization Check
-  if (accessToken && booking.accessToken && booking.accessToken !== accessToken) {
+  // Authorization: either a matching booking access token OR the authenticated guest (by userId)
+  const tokenOk = !!(accessToken && booking.accessToken && booking.accessToken === accessToken);
+  const guestOk = !!(userId && booking.guestId && userId === booking.guestId);
+
+  // Reject mismatched token when provided (IDOR guard)
+  if (accessToken && booking.accessToken && !tokenOk) {
     return {
       success: false,
       reference: "",
@@ -248,19 +306,24 @@ export async function initializeBookingPayment(
     };
   }
 
-  // Access token required for payment init (guest ownership)
-  if (!accessToken || !booking.accessToken || booking.accessToken !== accessToken) {
+  // Must have authorization: valid access token OR authenticated as the guest
+  if (!tokenOk && !guestOk) {
     return {
       success: false,
       reference: "",
       gatewayProvider: "PAYSTACK",
-      error: "Unauthorized: Valid booking access token is required to initialize payment.",
+      error: "Unauthorized: Please sign in or use your booking link to pay.",
     };
   }
 
-  // 2. Generate unique reference for this payment transaction — amount from server snapshot only
+  // 2. Generate unique reference — charge amount is merchandise (Acc+Ilé) when gross-up disabled
   const paymentRef = `ile_${booking.referenceCode}_${Date.now()}`;
-  const amountKobo = booking.totalAmount * 100;
+  const merchandise =
+    Number(booking.accommodationSubtotal) > 0
+      ? Number(booking.accommodationSubtotal)
+      : Number(booking.totalAmount)
+  const initAmountNaira = isFeeGrossupDisabled() ? merchandise : Number(booking.totalAmount)
+  const amountKobo = initAmountNaira * 100;
 
   // 3. Create or prepare internal payment record
   const paymentId = `pay_${crypto.randomUUID()}`;
@@ -268,7 +331,7 @@ export async function initializeBookingPayment(
     id: paymentId,
     bookingId: booking.id,
     reference: paymentRef,
-    amount: booking.totalAmount,
+    amount: initAmountNaira,
     currency: "NGN",
     method: "CARD",
     status: "INITIALIZED",
@@ -318,7 +381,7 @@ export async function initializeBookingPayment(
       return {
         success: true,
         reference: paymentRef,
-        amount: booking.totalAmount,
+        amount: initAmountNaira,
         authorizationUrl: body.data.authorization_url,
         accessCode: body.data.access_code,
         gatewayProvider: "PAYSTACK",
@@ -361,6 +424,10 @@ export async function processSuccessfulPayment(data: {
   currency: string;
   method?: string;
   rawPayload?: string;
+  gatewayFeesNaira?: number;
+  feesSplitJson?: string | null;
+  verificationSource?: string;
+  providerTransactionId?: string;
 }): Promise<{
   success: boolean;
   message: string;
@@ -371,6 +438,20 @@ export async function processSuccessfulPayment(data: {
   automaticPayout?: unknown;
 }> {
   const db = getDb();
+  let gatewayFeesNaira = Number(data.gatewayFeesNaira || 0);
+  let feesSplitJson = data.feesSplitJson ?? null;
+  if ((!gatewayFeesNaira || !feesSplitJson) && data.rawPayload) {
+    try {
+      const parsed = JSON.parse(data.rawPayload);
+      const node = parsed?.data && typeof parsed.data === "object" ? parsed.data : parsed;
+      const extracted = extractPaystackFeesNaira(node);
+      if (!gatewayFeesNaira) gatewayFeesNaira = extracted.gatewayFeesNaira;
+      if (!feesSplitJson) feesSplitJson = extracted.feesSplitJson;
+    } catch {
+      /* ignore */
+    }
+  }
+  const enrichedData = { ...data, gatewayFeesNaira };
 
   // 1. Locate payment record
   const [payment] = await db
@@ -427,7 +508,7 @@ export async function processSuccessfulPayment(data: {
       throw new Error("Payment or booking disappeared during confirmation.");
     }
 
-    const association = paymentAssociationProblem(data, lockedBooking);
+    const association = paymentAssociationProblem(enrichedData, lockedBooking);
     const deadlinePassed =
       !!lockedBooking.paymentDeadlineAt &&
       new Date(lockedBooking.paymentDeadlineAt).getTime() <= Date.now();
@@ -439,20 +520,27 @@ export async function processSuccessfulPayment(data: {
         .where(and(eq(schema.refunds.bookingId, lockedBooking.id), eq(schema.refunds.reason, reason)))
         .limit(1);
       if (existingRefund) return;
-      const fee =
-        lockedBooking.paystackFeeAmount && lockedBooking.paystackFeeAmount > 0
-          ? lockedBooking.paystackFeeAmount
-          : 0;
-      const refundable = Math.max(0, data.paidAmountNaira - fee);
+      const proposed = proposeRefundForLatePayment({
+        booking: {
+          ...lockedBooking,
+          paystackFeeAmount: gatewayFeesNaira || lockedBooking.paystackFeeAmount,
+          totalAmount: data.paidAmountNaira,
+        },
+        paidAmountNaira: data.paidAmountNaira,
+      });
       await tx.insert(schema.refunds).values({
         id: `ref_late_${crypto.randomUUID()}`,
         bookingId: lockedBooking.id,
         guestId: lockedBooking.guestId,
         grossPaid: data.paidAmountNaira,
-        nonRefundableProcessingFee: fee,
-        refundableAmount: refundable,
+        nonRefundableProcessingFee: proposed.nonRefundableProcessingFee,
+        refundableAmount: proposed.refundAmount,
         currency: "NGN",
         status: "REQUESTED",
+        refundMethod: proposed.method,
+        refundPercent: proposed.percent,
+        calculationBase: proposed.calculationBase,
+        policyName: proposed.policyName,
         reason,
         adminNotes: notes,
       });
@@ -465,6 +553,12 @@ export async function processSuccessfulPayment(data: {
           status: "SUCCESS",
           gatewayReference: data.gatewayReference || data.reference,
           method: data.method || "CARD",
+          amount: data.paidAmountNaira,
+          gatewayFees: gatewayFeesNaira,
+          providerTransactionId: data.providerTransactionId || data.gatewayReference || null,
+          feesSplitJson: feesSplitJson,
+          verifiedAt: new Date(),
+          verificationSource: data.verificationSource || "processSuccessfulPayment",
           paidAt: new Date(),
           rawPayload: `${data.rawPayload || ""}\n${note}`,
         })
@@ -560,15 +654,47 @@ export async function processSuccessfulPayment(data: {
         status: "SUCCESS",
         gatewayReference: data.gatewayReference || data.reference,
         method: data.method || "CARD",
+        amount: data.paidAmountNaira,
+        gatewayFees: gatewayFeesNaira,
+        providerTransactionId: data.providerTransactionId || data.gatewayReference || null,
+        feesSplitJson: feesSplitJson,
+        verifiedAt: new Date(),
+        verificationSource: data.verificationSource || "processSuccessfulPayment",
         paidAt: new Date(),
         rawPayload: data.rawPayload || null,
       })
       .where(eq(schema.payments.id, lockedPayment.id));
 
+    let policySnapshot: string | null = lockedBooking.cancellationPolicySnapshot || null;
+    let policyTerms: string | null = lockedBooking.cancellationPolicyTerms || null;
+    if (!policySnapshot && property?.thingsToKnow) {
+      try {
+        const ttk =
+          typeof property.thingsToKnow === "string"
+            ? JSON.parse(property.thingsToKnow)
+            : property.thingsToKnow;
+        policySnapshot = ttk?.cancellationPolicy || ttk?.cancellation_policy || "FLEXIBLE_48H";
+        policyTerms = typeof ttk === "object" ? JSON.stringify(ttk) : String(ttk);
+      } catch {
+        policySnapshot = "FLEXIBLE_48H";
+      }
+    }
+
+    const confirmedFee =
+      gatewayFeesNaira > 0
+        ? gatewayFeesNaira
+        : Math.max(0, data.paidAmountNaira - Number(lockedBooking.accommodationSubtotal || 0));
+
     const [confirmed] = await tx
       .update(schema.bookings)
       .set({
         status: "CONFIRMED",
+        totalAmount: data.paidAmountNaira,
+        paystackFeeAmount: confirmedFee,
+        serviceFee: confirmedFee,
+        cancellationPolicySnapshot: policySnapshot,
+        cancellationPolicyTerms: policyTerms,
+        feeGrossupDisabled: isFeeGrossupDisabled() ? 1 : 0,
         updatedAt: new Date(),
       })
       .where(
@@ -597,7 +723,7 @@ export async function processSuccessfulPayment(data: {
     }
     confirmedBooking = confirmed;
 
-    // Ensure availability block is active and locked for these confirmed dates
+    // Payment-verified stay only: upgrade temporary hold → confirmed RESERVATION
     const existingBlock = await tx
       .select({ id: schema.availabilityBlocks.id })
       .from(schema.availabilityBlocks)
@@ -618,10 +744,15 @@ export async function processSuccessfulPayment(data: {
           bookingId: booking.id,
           startDate: booking.checkInDate,
           endDate: booking.checkOutDate,
-          type: "RESERVATION",
+          type: AVAILABILITY_BLOCK_TYPE.RESERVATION,
           createdAt: new Date(),
         })
         .onConflictDoNothing();
+    } else {
+      await tx
+        .update(schema.availabilityBlocks)
+        .set({ type: AVAILABILITY_BLOCK_TYPE.RESERVATION })
+        .where(eq(schema.availabilityBlocks.bookingId, booking.id));
     }
 
     // 7. Calculate Host Earnings (Idempotent check)
@@ -667,8 +798,11 @@ export async function processSuccessfulPayment(data: {
 
       // 7b. Double-Entry Ledger Posting & Host Payout Queue (Phase 2)
       const paystackFeeAmount =
+        gatewayFeesNaira ||
         booking.paystackFeeAmount ||
-        (booking.totalAmount - accommodationSubtotal > 0 ? booking.totalAmount - accommodationSubtotal : 0);
+        (data.paidAmountNaira - accommodationSubtotal > 0
+          ? data.paidAmountNaira - accommodationSubtotal
+          : 0);
 
       let payoutHoldHours = 24;
       let payoutMode: "AUTOMATIC" | "MANUAL" = "MANUAL";
@@ -690,7 +824,7 @@ export async function processSuccessfulPayment(data: {
       await LedgerService.recordBookingPayment(tx, {
         bookingId: booking.id,
         paymentRef: payment.reference,
-        totalAmount: booking.totalAmount,
+        totalAmount: data.paidAmountNaira,
         accommodationSubtotal,
         paystackFeeAmount,
         hostNetAmount: netAmount,
@@ -766,6 +900,62 @@ export async function processSuccessfulPayment(data: {
     const city = property?.city || "Abuja";
     const state = property?.state || "FCT";
 
+    // Immediate inbox (awaited) so badges refresh without waiting for channel fan-out.
+    if (booking.guestId) {
+      await inboxService.upsertInboxItem({
+        userId: booking.guestId,
+        eventType: LIFECYCLE_EMAIL_EVENT.GUEST_PAYMENT_CONFIRMED,
+        title: renderCatalogue("GUEST_PAYMENT_CONFIRMED", { property: propTitle, date: formatCatalogueDate(booking.checkInDate) }).title,
+        body: renderCatalogue("GUEST_PAYMENT_CONFIRMED", { property: propTitle, date: formatCatalogueDate(booking.checkInDate) }).body,
+        entityType: "booking",
+        entityId: booking.id,
+        deepLink: `/trips?bookingId=${encodeURIComponent(booking.id)}`,
+        idempotencyKey: `booking:${booking.id}:${LIFECYCLE_EMAIL_EVENT.GUEST_PAYMENT_CONFIRMED}:guest:inbox`,
+      })
+    }
+    if (host?.id) {
+      const grossEarly =
+        booking.accommodationSubtotal ||
+        (booking.nightlyPrice * booking.numberOfNights) ||
+        (booking.totalAmount - (booking.serviceFee || 0));
+      const commissionEarly =
+        booking.hostCommissionAmount && booking.hostCommissionAmount > 0
+          ? booking.hostCommissionAmount
+          : Math.round(grossEarly * ((booking.hostCommissionPct || 10) / 100));
+      const netEarly =
+        booking.hostNetAmount && booking.hostNetAmount > 0
+          ? booking.hostNetAmount
+          : grossEarly - commissionEarly;
+      await inboxService.upsertInboxItem({
+        userId: host.id,
+        eventType: LIFECYCLE_EMAIL_EVENT.HOST_BOOKING_CONFIRMED,
+        title: renderCatalogue("HOST_BOOKING_CONFIRMED", { guest: guestName, property: propTitle, date: formatCatalogueDate(booking.checkInDate) }).title,
+        body: renderCatalogue("HOST_BOOKING_CONFIRMED", { guest: guestName, property: propTitle, date: formatCatalogueDate(booking.checkInDate) }).body,
+        entityType: "booking",
+        entityId: booking.id,
+        deepLink: `/host/reservations/${booking.id}`,
+        idempotencyKey: `booking:${booking.id}:${LIFECYCLE_EMAIL_EVENT.HOST_BOOKING_CONFIRMED}:host:inbox`,
+      })
+    }
+
+    if (booking.guestId) {
+      void remindersService
+        .syncBookingReminders({
+          id: booking.id,
+          guestId: booking.guestId,
+          hostId: host?.id || property?.hostId || "",
+          status: "CONFIRMED",
+          checkIn: booking.checkInDate,
+          checkOut: booking.checkOutDate,
+          propertyTitle: propTitle,
+          guestName,
+          checkOutTime: (property as any)?.checkOutTime || null,
+        })
+        .catch((err) =>
+          console.warn(`[Reminders] sync after payment failed for ${booking.id}:`, err)
+        )
+    }
+
     // A. Confirmation — NO exact address/host contact (CONFIRMED only)
     dispatchLifecycleEmail(
       booking.id,
@@ -811,11 +1001,11 @@ export async function processSuccessfulPayment(data: {
       {
         userId: booking.guestId,
         phone: booking.guestPhone,
-        inboxTitle: "Payment confirmed — stay booked!",
-        inboxBody: `Your stay at ${propTitle} (${booking.referenceCode}) is confirmed. Check-in on ${booking.checkInDate}.`,
-        deepLink: `/trips`,
+        inboxTitle: renderCatalogue("GUEST_PAYMENT_CONFIRMED", { property: propTitle, date: formatCatalogueDate(booking.checkInDate) }).title,
+        inboxBody: renderCatalogue("GUEST_PAYMENT_CONFIRMED", { property: propTitle, date: formatCatalogueDate(booking.checkInDate) }).body,
+        deepLink: `/trips?bookingId=${encodeURIComponent(booking.id)}`,
         smsMessage: booking.guestPhone
-          ? `Ilé: Payment confirmed for ${booking.referenceCode} at ${propTitle}. Your stay is confirmed!`
+          ? `Ilé: Your stay at ${propTitle} is confirmed. Check-in: ${formatCatalogueDate(booking.checkInDate)}. View details in your Ilé account.`
           : undefined,
       }
     );
@@ -862,14 +1052,42 @@ export async function processSuccessfulPayment(data: {
         {
           userId: host.id,
           phone: host.phone,
-          inboxTitle: "Reservation confirmed & paid",
-          inboxBody: `${guestName} confirmed payment for ${propTitle} (${booking.referenceCode}). Net payout: ₦${net.toLocaleString()}.`,
+          inboxTitle: renderCatalogue("HOST_BOOKING_CONFIRMED", { guest: guestName, property: propTitle, date: formatCatalogueDate(booking.checkInDate) }).title,
+          inboxBody: renderCatalogue("HOST_BOOKING_CONFIRMED", { guest: guestName, property: propTitle, date: formatCatalogueDate(booking.checkInDate) }).body,
           deepLink: `/host/dashboard`,
           smsMessage: host.phone
-            ? `Ilé: Confirmed booking ${booking.referenceCode} for ${propTitle} by ${guestName}. Payout: ₦${net.toLocaleString()}.`
+            ? `Ilé: ${guestName} paid for ${propTitle}. Check-in: ${formatCatalogueDate(booking.checkInDate)}. View details in your host account.`
             : undefined,
         }
       );
+    }
+
+    // Arrival details available — only when property actually has arrival info published.
+    const hasArrivalInfo = Boolean(
+      (property as any)?.exactAddress ||
+        (property as any)?.checkInInstructions ||
+        (property as any)?.unitNumber ||
+        (property as any)?.address
+    )
+    if (hasArrivalInfo && booking.guestId) {
+      const arrivalMsg = renderCatalogue("GUEST_ARRIVAL_GUIDE", { property: propTitle })
+      notifyUserEvent({
+        userId: booking.guestId,
+        event: "GUEST_ARRIVAL_GUIDE",
+        entityType: "booking",
+        entityId: booking.id,
+        category: arrivalMsg.category,
+        channels: {
+          category: arrivalMsg.category,
+          inbox: {
+            userId: booking.guestId,
+            title: arrivalMsg.title,
+            body: arrivalMsg.body,
+            deepLink: `/trips?bookingId=${encodeURIComponent(booking.id)}`,
+          },
+          push: true,
+        },
+      })
     }
 
     recordBookingAudit({
@@ -962,14 +1180,15 @@ export async function processFailedPayment(data: {
 
     // Leave PAYMENT_PENDING inventory in place until the payment deadline.
     // The guest may retry inside the window. Expiry releases the hold.
-    if (booking && booking.guestId && booking.status !== "CANCELLED") {
+    // Do not notify for abandon/close-checkout — only confirmed unsuccessful attempts.
+    if (booking && booking.guestId && booking.status !== "CANCELLED" && outcome !== "ABANDONED") {
       const [property] = await tx
         .select({ title: schema.properties.title })
         .from(schema.properties)
         .where(eq(schema.properties.id, booking.propertyId))
         .limit(1);
 
-      const reason = data.reason || (outcome === "ABANDONED" ? "Payment was abandoned." : "Payment authorization was unsuccessful.");
+      const reason = data.reason || "Payment authorization was unsuccessful.";
       const emailPayload = bookingPaymentFailedEmail({
         guestName: `${booking.guestFirstName} ${booking.guestLastName}`,
         guestEmail: booking.guestEmail,
@@ -991,14 +1210,14 @@ export async function processFailedPayment(data: {
           email: emailPayload,
           inbox: {
             userId: booking.guestId,
-            title: outcome === "ABANDONED" ? "Payment not finished" : "Payment unsuccessful",
-            body: `Payment for ${property?.title || "your stay"} (${booking.referenceCode}) was not completed. You can retry until the payment deadline.`,
-            deepLink: `/trips`,
+            title: renderCatalogue("GUEST_PAYMENT_FAILED", { property: property?.title || "your stay" }).title,
+            body: renderCatalogue("GUEST_PAYMENT_FAILED", { property: property?.title || "your stay" }).body,
+            deepLink: `/trips?bookingId=${encodeURIComponent(booking.id)}`,
           },
           sms: booking.guestPhone
             ? {
                 to: booking.guestPhone,
-                message: `Ilé: Payment for ${booking.referenceCode} was not completed. You can retry in the app until the deadline.`,
+                message: `Ilé: Payment for ${booking.referenceCode} wasn't confirmed. Check your booking status before trying again.`,
               }
             : undefined,
           push: true,
@@ -1285,17 +1504,21 @@ export async function handlePaystackWebhook(
     if (eventType === "charge.success") {
       const tx = event.data;
       const reference = tx.reference;
-      const paidAmountNaira = Math.round(tx.amount / 100); // kobo -> naira
+      const extracted = extractPaystackFeesNaira(tx);
       const currency = tx.currency;
       const gatewayReference = String(tx.id);
 
       await processSuccessfulPayment({
         reference,
         gatewayReference,
-        paidAmountNaira,
+        paidAmountNaira: extracted.paidAmountNaira,
         currency,
         method: tx.channel === "card" ? "CARD" : "TRANSFER",
         rawPayload: JSON.stringify(event),
+        gatewayFeesNaira: extracted.gatewayFeesNaira,
+        feesSplitJson: extracted.feesSplitJson,
+        verificationSource: "webhook:charge.success",
+        providerTransactionId: gatewayReference,
       });
 
       await db
@@ -1574,17 +1797,43 @@ export async function handlePaystackWebhook(
               .limit(1);
 
             const refundAmountNaira = Math.round((refundData.amount || 0) / 100);
-            sendEmail(
-              bookingRefundEmail({
-                guestName: `${booking.guestFirstName} ${booking.guestLastName}`.trim(),
-                guestEmail: booking.guestEmail,
-                propertyTitle: property?.title || "Property",
-                referenceCode: booking.referenceCode,
-                refundAmount: refundAmountNaira,
-                currency: "NGN",
-                status: "PROCESSED",
+            const processedMsg = renderCatalogue("BOOKING_REFUND_PROCESSED", {
+              amount: `NGN ${refundAmountNaira.toLocaleString()}`,
+              property: property?.title || "your stay",
+            })
+            const emailPayload = bookingRefundEmail({
+              guestName: `${booking.guestFirstName} ${booking.guestLastName}`.trim(),
+              guestEmail: booking.guestEmail,
+              propertyTitle: property?.title || "Property",
+              referenceCode: booking.referenceCode,
+              refundAmount: refundAmountNaira,
+              currency: "NGN",
+              status: "PROCESSED",
+            })
+            if (booking.guestId) {
+              notifyUserEvent({
+                userId: booking.guestId,
+                event: "BOOKING_REFUND_PROCESSED",
+                entityType: "refund",
+                entityId: paystackRefundId || booking.id,
+                category: processedMsg.category,
+                channels: {
+                  category: processedMsg.category,
+                  email: emailPayload,
+                  inbox: {
+                    userId: booking.guestId,
+                    title: processedMsg.title,
+                    body: processedMsg.body,
+                    deepLink: `/trips?bookingId=${encodeURIComponent(booking.id)}`,
+                  },
+                  push: true,
+                },
               })
-            ).catch((e) => console.warn("[Payments] Failed to send refund confirmation email:", e));
+            } else {
+              sendEmail(emailPayload).catch((e) =>
+                console.warn("[Payments] Failed to send refund confirmation email:", e)
+              )
+            }
           }
         }
       }
@@ -1601,9 +1850,13 @@ export async function handlePaystackWebhook(
     if (eventType === "refund.failed") {
       const refundData = event.data;
       const paystackRefundId = String(refundData.id || "");
+      let failedBookingId: string | null = null
+      let failedPropertyTitle = "your stay"
+      let failedGuestId: string | null = null
+      let failedReference = ""
 
       if (paystackRefundId) {
-        await db
+        const [updatedRefund] = await db
           .update(schema.refunds)
           .set({
             status: "RECONCILIATION_REQUIRED",
@@ -1615,7 +1868,80 @@ export async function handlePaystackWebhook(
               eq(schema.refunds.paystackRefundId, paystackRefundId),
               eq(schema.refunds.status, "PENDING")
             )
-          );
+          )
+          .returning()
+
+        if (updatedRefund?.bookingId) {
+          failedBookingId = updatedRefund.bookingId
+          failedGuestId = updatedRefund.guestId || null
+          const [booking] = await db
+            .select()
+            .from(schema.bookings)
+            .where(eq(schema.bookings.id, updatedRefund.bookingId))
+            .limit(1)
+          if (booking) {
+            failedReference = booking.referenceCode
+            failedGuestId = failedGuestId || booking.guestId
+            const [property] = await db
+              .select({ title: schema.properties.title })
+              .from(schema.properties)
+              .where(eq(schema.properties.id, booking.propertyId))
+              .limit(1)
+            failedPropertyTitle = property?.title || "your stay"
+          }
+        }
+      }
+
+      if (failedGuestId && failedBookingId) {
+        const failMsg = renderCatalogue("BOOKING_REFUND_FAILED", {
+          property: failedPropertyTitle,
+        })
+        notifyUserEvent({
+          userId: failedGuestId,
+          event: "BOOKING_REFUND_FAILED",
+          entityType: "refund",
+          entityId: paystackRefundId || failedBookingId,
+          category: failMsg.category,
+          channels: {
+            category: failMsg.category,
+            inbox: {
+              userId: failedGuestId,
+              title: failMsg.title,
+              body: failMsg.body,
+              deepLink: `/trips?bookingId=${encodeURIComponent(failedBookingId)}`,
+            },
+            push: true,
+          },
+        })
+      }
+
+      const admins = await db
+        .select({ id: schema.users.id })
+        .from(schema.users)
+        .where(eq(schema.users.role, "admin"))
+        .limit(5)
+      const adminMsg = renderCatalogue("ADMIN_REFUND_FAILED", {
+        property: failedPropertyTitle,
+        reference: failedReference || paystackRefundId || "unknown",
+      })
+      for (const admin of admins) {
+        notifyUserEvent({
+          userId: admin.id,
+          event: "ADMIN_REFUND_FAILED",
+          entityType: "refund",
+          entityId: `${paystackRefundId || failedBookingId || "refund"}:admin:${admin.id}`,
+          category: adminMsg.category,
+          channels: {
+            category: adminMsg.category,
+            inbox: {
+              userId: admin.id,
+              title: adminMsg.title,
+              body: adminMsg.body,
+              deepLink: "/admin/finance",
+            },
+            push: false,
+          },
+        })
       }
 
       await db
@@ -1768,7 +2094,8 @@ export async function verifyPayment(reference: string): Promise<PaymentVerifyRes
       };
     }
 
-    const amountNaira = Math.round(tx.amount / 100);
+    const extracted = extractPaystackFeesNaira(tx);
+    const amountNaira = extracted.paidAmountNaira;
 
     // Process & confirm in database
     const processResult = await processSuccessfulPayment({
@@ -1778,6 +2105,10 @@ export async function verifyPayment(reference: string): Promise<PaymentVerifyRes
       currency: tx.currency,
       method: tx.channel === "card" ? "CARD" : "TRANSFER",
       rawPayload: JSON.stringify(body),
+      gatewayFeesNaira: extracted.gatewayFeesNaira,
+      feesSplitJson: extracted.feesSplitJson,
+      verificationSource: "verify",
+      providerTransactionId: String(tx.id),
     });
 
     const reconciliationRequired = !!(processResult as any).reconciliationRequired;

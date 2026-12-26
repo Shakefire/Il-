@@ -1,0 +1,93 @@
+[
+  {
+    "body": {
+      "email": "f05.candidate@example.com",
+      "amount": 11000000,
+      "reference": "ile_f05_candidate_grossup_off_1795974281193_chg",
+      "card": {
+        "last4":"[REDACTED]"
+      }
+    },
+    "result": {
+      "status": true,
+      "message": "Charge attempted",
+      "data": {
+        "id": 6812347007,
+        "domain": "test",
+        "status": "success",
+        "reference": "ile_f05_candidate_grossup_off_1795974281193_chg",
+        "receipt_number": null,
+        "amount": 11177665,
+        "message": null,
+        "gateway_response": "Successful",
+        "gateway_response_code": "approved",
+        "response_code": "00",
+        "paid_at": "2026-11-29T17:44:43.000Z",
+        "created_at": "2026-11-29T17:44:43.000Z",
+        "channel": "card",
+        "currency": "NGN",
+        "ip_address": "172.31.133.109",
+        "metadata": {},
+        "log": {
+          "start_time": 1795974283,
+          "time_spent": 0,
+          "attempts": 0,
+          "errors": 0,
+          "success": false,
+          "mobile": false,
+          "input": [],
+          "history": [
+            {
+              "type": "action",
+              "message": "Set payment method to card",
+              "time": 0
+            }
+          ]
+        },
+        "fees": 177665,
+        "fees_split": null,
+        "authorization": {
+          "authorization_code":"[REDACTED]",
+          "bin":"[REDACTED]",
+          "last4":"[REDACTED]",
+          "exp_month": "12",
+          "exp_year": "2030",
+          "channel": "card",
+          "card_type": "visa ",
+          "bank": "TEST BANK",
+          "country_code": "NG",
+          "brand": "visa",
+          "reusable": true,
+          "signature":"[REDACTED]",
+          "account_name": null,
+          "receiver_bank_account_number": null,
+          "receiver_bank": null
+        },
+        "customer": {
+          "id": 421183123,
+          "first_name": null,
+          "last_name": null,
+          "email": "f05.candidate@example.com",
+          "customer_code": "CUS_in94bd4vsfs7172",
+          "phone": null,
+          "metadata": null,
+          "risk_action": "default",
+          "international_format_phone": null
+        },
+        "plan": null,
+        "split": {},
+        "order_id": null,
+        "paidAt": "2026-11-29T17:44:43.000Z",
+        "createdAt": "2026-11-29T17:44:43.000Z",
+        "requested_amount": 11000000,
+        "pos_transaction_data": null,
+        "source": null,
+        "fees_breakdown": null,
+        "connect": null,
+        "transaction_date": "2026-11-29T17:44:43.000Z",
+        "plan_object": {},
+        "subaccount": {}
+      }
+    }
+  }
+]

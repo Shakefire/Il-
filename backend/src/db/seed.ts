@@ -172,6 +172,23 @@ const TABLE_STATEMENTS = [
     );
   `,
   sql`
+    CREATE TABLE IF NOT EXISTS property_promotions (
+      id VARCHAR(100) PRIMARY KEY,
+      property_id VARCHAR(100) NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+      host_id VARCHAR(100) NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+      name VARCHAR(120) NOT NULL,
+      discount_type VARCHAR(30) NOT NULL,
+      discount_value INTEGER NOT NULL,
+      max_discount_amount INTEGER,
+      minimum_nights INTEGER,
+      start_date VARCHAR(10) NOT NULL,
+      end_date VARCHAR(10) NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `,
+  sql`
     CREATE TABLE IF NOT EXISTS bookings (
       id VARCHAR(100) PRIMARY KEY,
       reference_code VARCHAR(30) NOT NULL UNIQUE,
@@ -370,9 +387,98 @@ const TABLE_STATEMENTS = [
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `,
+  sql`
+    CREATE TABLE IF NOT EXISTS email_deliveries (
+      id VARCHAR(100) PRIMARY KEY,
+      idempotency_key VARCHAR(191) NOT NULL,
+      event_type VARCHAR(80) NOT NULL,
+      entity_type VARCHAR(50) NOT NULL DEFAULT 'booking',
+      entity_id VARCHAR(100),
+      recipient VARCHAR(255) NOT NULL,
+      subject VARCHAR(500),
+      status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
+      attempts INT NOT NULL DEFAULT 0,
+      max_attempts INT NOT NULL DEFAULT 3,
+      provider_message_id VARCHAR(191),
+      last_error TEXT,
+      sent_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `,
+  sql`
+    CREATE TABLE IF NOT EXISTS device_tokens (
+      id VARCHAR(100) PRIMARY KEY,
+      user_id VARCHAR(100) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token TEXT NOT NULL,
+      platform VARCHAR(30) NOT NULL,
+      provider VARCHAR(30) NOT NULL DEFAULT 'fcm',
+      app_version VARCHAR(40),
+      user_agent TEXT,
+      last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      revoked_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `,
+  sql`
+    CREATE TABLE IF NOT EXISTS notification_inbox (
+      id VARCHAR(100) PRIMARY KEY,
+      user_id VARCHAR(100) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      event_type VARCHAR(80) NOT NULL,
+      title VARCHAR(255) NOT NULL,
+      body TEXT NOT NULL,
+      entity_type VARCHAR(50) DEFAULT 'booking',
+      entity_id VARCHAR(100),
+      deep_link VARCHAR(500),
+      idempotency_key VARCHAR(191) NOT NULL,
+      read_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `,
+  sql`
+    CREATE TABLE IF NOT EXISTS notification_deliveries (
+      id VARCHAR(100) PRIMARY KEY,
+      idempotency_key VARCHAR(191) NOT NULL,
+      channel VARCHAR(30) NOT NULL,
+      event_type VARCHAR(80) NOT NULL,
+      entity_type VARCHAR(50) NOT NULL DEFAULT 'booking',
+      entity_id VARCHAR(100),
+      user_id VARCHAR(100),
+      recipient VARCHAR(500) NOT NULL,
+      payload_summary TEXT,
+      status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
+      attempts INT NOT NULL DEFAULT 0,
+      max_attempts INT NOT NULL DEFAULT 3,
+      provider_message_id VARCHAR(191),
+      last_error TEXT,
+      mock_mode BOOLEAN NOT NULL DEFAULT FALSE,
+      sent_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `,
+  sql`
+    CREATE TABLE IF NOT EXISTS notification_preferences (
+      id VARCHAR(100) PRIMARY KEY,
+      user_id VARCHAR(100) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      category VARCHAR(60) NOT NULL,
+      email_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      sms_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      push_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      inbox_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `,
 ];
 
 export async function initAndSeedDb() {
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_PRODUCTION_SEED !== "true") {
+    throw new Error(
+      "❌ Seed script execution blocked: running seed in production is prohibited to protect production data integrity. Set ALLOW_PRODUCTION_SEED=true if explicitly intended."
+    );
+  }
   const db = getDb();
   console.log("📦 Initializing database schema...");
 
@@ -480,8 +586,54 @@ export async function initAndSeedDb() {
     // Phase 4/5: shared rate-limit buckets (no digital pass tables)
     sql`CREATE TABLE IF NOT EXISTS rate_limit_buckets (bucket_key VARCHAR(200) PRIMARY KEY, hit_count INT NOT NULL DEFAULT 0, reset_at TIMESTAMPTZ NOT NULL);`,
 
+    // Notification indexes (tables created in TABLE_STATEMENTS; IF NOT EXISTS safe)
+    sql`CREATE UNIQUE INDEX IF NOT EXISTS email_deliveries_idempotency_uidx ON email_deliveries (idempotency_key);`,
+    sql`CREATE UNIQUE INDEX IF NOT EXISTS device_tokens_token_uidx ON device_tokens (token);`,
+    sql`CREATE INDEX IF NOT EXISTS device_tokens_user_idx ON device_tokens (user_id);`,
+    sql`CREATE UNIQUE INDEX IF NOT EXISTS notification_inbox_idempotency_uidx ON notification_inbox (idempotency_key);`,
+    sql`CREATE INDEX IF NOT EXISTS notification_inbox_user_created_idx ON notification_inbox (user_id, created_at DESC);`,
+    sql`CREATE UNIQUE INDEX IF NOT EXISTS notification_deliveries_idempotency_uidx ON notification_deliveries (idempotency_key);`,
+    sql`CREATE UNIQUE INDEX IF NOT EXISTS notification_preferences_user_category_uidx ON notification_preferences (user_id, category);`,
+
     sql`UPDATE properties SET moderation_status = 'SUSPENDED' WHERE status = 'SUSPENDED' AND (moderation_status IS NULL OR moderation_status = 'NONE');`,
     sql`UPDATE properties SET moderation_status = 'REJECTED' WHERE status = 'REJECTED' AND (moderation_status IS NULL OR moderation_status = 'NONE');`,
+
+    // F1/F2 finance columns
+    sql`ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway_fees INT DEFAULT 0;`,
+    sql`ALTER TABLE payments ADD COLUMN IF NOT EXISTS provider_transaction_id VARCHAR(100);`,
+    sql`ALTER TABLE payments ADD COLUMN IF NOT EXISTS fees_split_json TEXT;`,
+    sql`ALTER TABLE payments ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;`,
+    sql`ALTER TABLE payments ADD COLUMN IF NOT EXISTS verification_source VARCHAR(40);`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancellation_policy_snapshot VARCHAR(40);`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancellation_policy_terms TEXT;`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS fee_grossup_disabled INT DEFAULT 0;`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS original_accommodation_subtotal INTEGER;`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS discount_amount INTEGER DEFAULT 0;`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promotion_id VARCHAR(100);`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promotion_name VARCHAR(120);`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promotion_discount_type VARCHAR(30);`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promotion_discount_value INTEGER;`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promotion_max_discount_amount INTEGER;`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS promotion_minimum_nights INTEGER;`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS discount_calc_version VARCHAR(40);`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS discount_applied_at TIMESTAMPTZ;`,
+    sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS discount_snapshot_json TEXT;`,
+    sql`ALTER TABLE refunds ADD COLUMN IF NOT EXISTS refund_method VARCHAR(10);`,
+    sql`ALTER TABLE refunds ADD COLUMN IF NOT EXISTS refund_percent INT;`,
+    sql`ALTER TABLE refunds ADD COLUMN IF NOT EXISTS calculation_base INT;`,
+    sql`ALTER TABLE refunds ADD COLUMN IF NOT EXISTS policy_name VARCHAR(40);`,
+    sql`ALTER TABLE refunds ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;`,
+    sql`ALTER TABLE refunds ADD COLUMN IF NOT EXISTS check_in_at VARCHAR(10);`,
+    sql`ALTER TABLE refunds ADD COLUMN IF NOT EXISTS host_recovery_amount INT DEFAULT 0;`,
+    sql`ALTER TABLE refunds ADD COLUMN IF NOT EXISTS ile_absorbed_amount INT DEFAULT 0;`,
+    sql`ALTER TABLE refunds ADD COLUMN IF NOT EXISTS provider_refund_amount INT DEFAULT 0;`,
+    sql`ALTER TABLE refunds ADD COLUMN IF NOT EXISTS calculation_snapshot JSONB;`,
+    sql`ALTER TABLE refunds ADD COLUMN IF NOT EXISTS calculation_snapshot_token VARCHAR(64);`,
+    sql`ALTER TABLE refunds ADD COLUMN IF NOT EXISTS calculation_snapshot_at TIMESTAMPTZ;`,
+    sql`ALTER TABLE payouts ADD COLUMN IF NOT EXISTS frozen_reason VARCHAR(80);`,
+    sql`ALTER TABLE payouts ADD COLUMN IF NOT EXISTS frozen_at TIMESTAMPTZ;`,
+    sql`ALTER TABLE payouts ADD COLUMN IF NOT EXISTS frozen_by_refund_id VARCHAR(100);`,
+    sql`UPDATE ledger_accounts SET description = 'Ilé-funded components only (commission slice / absorbed gateway fees). Not the sole source for accommodation refunds.' WHERE code = '1040';`,
   ];
 
   for (const m of MIGRATIONS) {

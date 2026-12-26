@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/app_colors.dart';
@@ -6,10 +7,6 @@ import '../../app/app_spacing.dart';
 import '../../app/app_typography.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/ile_api.dart';
-import '../../shared/widgets/ile_button.dart';
-import '../../shared/widgets/ile_circular_back_button.dart';
-import '../../shared/widgets/ile_input.dart';
-import '../../shared/widgets/ile_loading_indicator.dart';
 import '../../shared/widgets/widgets.dart';
 
 /// Guest profile edit — PATCH `/api/auth/profile` (name + phone; email read-only).
@@ -27,6 +24,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final TextEditingController _email = TextEditingController();
   bool _loading = true;
   bool _saving = false;
+  String? _loadError;
 
   @override
   void initState() {
@@ -44,16 +42,34 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _hydrate() async {
-    final Map<String, dynamic>? user =
-        await context.read<IleApi>().getCurrentUser();
-    if (!mounted) return;
-    if (user != null) {
-      _firstName.text = '${user['firstName'] ?? ''}';
-      _lastName.text = '${user['lastName'] ?? ''}';
-      _phone.text = '${user['phone'] ?? ''}';
-      _email.text = '${user['email'] ?? ''}';
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    try {
+      final Map<String, dynamic>? user =
+          await context.read<IleApi>().getCurrentUser();
+      if (!mounted) return;
+      if (user != null) {
+        _firstName.text = '${user['firstName'] ?? ''}';
+        _lastName.text = '${user['lastName'] ?? ''}';
+        _phone.text = '${user['phone'] ?? ''}';
+        _email.text = '${user['email'] ?? ''}';
+      }
+      setState(() => _loading = false);
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = err.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = 'Could not load your profile details. Please try again.';
+      });
     }
-    setState(() => _loading = false);
   }
 
   Future<void> _save() async {
@@ -97,14 +113,27 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         backgroundColor: AppColors.background,
+        foregroundColor: AppColors.foreground,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         leading: const IleCircularBackButton(),
-        title: Text('Edit profile', style: AppTypography.cardTitle),
+        title: Text('Edit profile', style: AppTypography.screenTitle),
       ),
       body: _loading
           ? const Center(child: IleLoadingIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+          : _loadError != null
+              ? IleErrorState(
+                  title: 'Could not load profile',
+                  message: _loadError!,
+                  onRetry: _hydrate,
+                )
+              : ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.screenHorizontal,
+                    AppSpacing.screenHorizontal,
+                    AppSpacing.screenHorizontal,
+                    MediaQuery.paddingOf(context).bottom + AppSpacing.xxl,
+                  ),
               children: [
                 IleInput(
                   controller: _firstName,

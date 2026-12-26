@@ -42,6 +42,10 @@ export async function POST(req: NextRequest) {
       adminNotes: body.adminNotes,
       paystackRefundId: body.paystackRefundId,
       amountNaira: body.amountNaira,
+      refundMethod: body.refundMethod,
+      refundPercent: body.refundPercent,
+      calculationSnapshotToken: body.calculationSnapshotToken,
+      manualAdjustment: !!body.manualAdjustment,
     });
 
     if (!result.success) {
@@ -55,7 +59,8 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({
-      message: "Refund settled from commission account 1040. Host wallets were not debited.",
+      message:
+        "Refund settled via REF method waterfall. Account 1040 funds the Ilé-funded slice only; unpaid host entitlements may be recovered first.",
       ...result,
     });
   } catch (err: any) {

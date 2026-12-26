@@ -374,7 +374,13 @@ export class PaystackTransferService {
     error?: string;
   }> {
     if (!env.PAYSTACK_SECRET_KEY) {
-      return { available: true, balanceNaira: 10_000_000, currency: "NGN" };
+      // Never fabricate a fake balance — clearly communicate the config issue.
+      return {
+        available: false,
+        balanceNaira: 0,
+        currency: "NGN",
+        error: "Paystack is not configured. PAYSTACK_SECRET_KEY is missing.",
+      };
     }
 
     try {

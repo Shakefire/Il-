@@ -955,8 +955,28 @@ class _ThingsToKnowSection extends StatelessWidget {
     final int maxGuests = ttk.maxOvernightGuests ?? property.maxGuests;
     final String smokeLabel = ttk.smokingAllowed ? 'Smoking allowed' : 'No indoor smoking';
     final String partyLabel = ttk.partiesAllowed ? 'Parties allowed' : 'No parties';
-    final String powerLabel = ttk.hasSolarInverter ? '24/7 Solar Inverter' : 'Generator backup';
-    final String securityLabel = ttk.hasExteriorCCTV ? 'CCTV at entrance' : 'Armed security';
+    final List<String> powerBits = <String>[
+      if (ttk.hasSolarInverter) 'Solar + inverter',
+      if (ttk.hasBackupGenerator) 'Generator backup',
+      if (ttk.powerScheduleNote.isNotEmpty) ttk.powerScheduleNote,
+      if (property.powerType.isNotEmpty) property.powerType,
+    ];
+    final List<String> securityBits = <String>[
+      if (ttk.hasExteriorCCTV) 'CCTV at entrance',
+      if (ttk.hasArmedEstateSecurity) 'Estate security',
+      if (ttk.hasSmokeAlarm) 'Smoke alarm',
+    ];
+    final String accessSubtitle = <String>[
+      if (ttk.checkInAfter.isNotEmpty) 'Check-in after ${ttk.checkInAfter}',
+      if (ttk.checkOutBefore.isNotEmpty) 'Checkout before ${ttk.checkOutBefore}',
+      if (ttk.checkInMethod.isNotEmpty) 'Self check-in with ${ttk.checkInMethod}',
+    ].join(' • ');
+    final String powerSubtitle = powerBits.isEmpty
+        ? 'Details provided by the host on confirmation'
+        : powerBits.take(2).join(' • ');
+    final String securitySubtitle = securityBits.isEmpty
+        ? 'See listing amenities for safety details'
+        : securityBits.join(' • ');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -971,7 +991,9 @@ class _ThingsToKnowSection extends StatelessWidget {
         _ThingsToKnowRow(
           icon: Icons.meeting_room_outlined,
           title: 'Check-in & Access',
-          subtitle: 'Check-in after ${ttk.checkInAfter} • Checkout before ${ttk.checkOutBefore}\nSelf check-in with ${ttk.checkInMethod}',
+          subtitle: accessSubtitle.isEmpty
+              ? 'Access details shared after booking confirmation'
+              : accessSubtitle,
           hasChevron: false,
         ),
         const Divider(color: Color(0xFFEFECE6), height: 24, thickness: 1),
@@ -980,7 +1002,9 @@ class _ThingsToKnowSection extends StatelessWidget {
         _ThingsToKnowRow(
           icon: Icons.assignment_outlined,
           title: 'House rules',
-          subtitle: 'Up to $maxGuests overnight guests • $smokeLabel • $partyLabel',
+          subtitle: maxGuests > 0
+              ? 'Up to $maxGuests overnight guests • $smokeLabel • $partyLabel'
+              : '$smokeLabel • $partyLabel',
           hasChevron: true,
           onTap: () => _openHouseRules(context),
         ),
@@ -990,7 +1014,7 @@ class _ThingsToKnowSection extends StatelessWidget {
         _ThingsToKnowRow(
           icon: Icons.shield_outlined,
           title: 'Safety & power',
-          subtitle: '$powerLabel • $securityLabel',
+          subtitle: '$powerSubtitle • $securitySubtitle',
           hasChevron: true,
           onTap: () => _openSafety(context),
         ),
@@ -1187,33 +1211,39 @@ class _HouseRulesSheet extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    _RuleDetailRow(
-                      icon: Icons.groups_outlined,
-                      title: 'Up to $maxGuests overnight guests',
-                      subtitle: 'Visitor gate passes require 2 hours notice for security clearance.',
-                    ),
+                    if (maxGuests > 0)
+                      _RuleDetailRow(
+                        icon: Icons.groups_outlined,
+                        title: 'Up to $maxGuests overnight guests',
+                        subtitle: 'Respect the listed guest capacity for this stay.',
+                      ),
                     _RuleDetailRow(
                       icon: Icons.smoke_free_outlined,
                       title: ttk.smokingAllowed ? 'Indoor smoking allowed' : 'No indoor smoking',
-                      subtitle: 'Including shisha, vaping, and e-cigarettes inside the unit.',
+                      subtitle: ttk.smokingAllowed
+                          ? 'Follow any additional smoking notes from the host.'
+                          : 'Smoking is not permitted indoors on this listing.',
                     ),
                     _RuleDetailRow(
                       icon: Icons.celebration_outlined,
                       title: ttk.partiesAllowed ? 'Parties allowed' : 'No unauthorized parties or commercial shoots',
-                      subtitle: 'Estate quiet hours start at ${ttk.quietHours}.',
+                      subtitle: ttk.quietHours.isNotEmpty
+                          ? 'Quiet hours: ${ttk.quietHours}.'
+                          : 'Follow estate and host quiet-hour guidance.',
                     ),
                     _RuleDetailRow(
                       icon: Icons.pets_outlined,
                       title: ttk.petsAllowed ? 'Pets allowed' : 'No pets allowed',
                       subtitle: ttk.petsAllowed
-                          ? 'Prior notification required before bringing pets.'
-                          : 'Pets are strictly prohibited by building bylaws.',
+                          ? 'Confirm pet details with the host before arrival.'
+                          : 'This host has marked the stay as not pet-friendly.',
                     ),
-                    _RuleDetailRow(
-                      icon: Icons.bolt_outlined,
-                      title: 'Power & Generator Protocol',
-                      subtitle: ttk.powerScheduleNote,
-                    ),
+                    if (ttk.powerScheduleNote.isNotEmpty)
+                      _RuleDetailRow(
+                        icon: Icons.bolt_outlined,
+                        title: 'Power notes',
+                        subtitle: ttk.powerScheduleNote,
+                      ),
                     if (ttk.customRules.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       Text(

@@ -8,26 +8,56 @@
   :root {
     --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --font-display: "DM Serif Display", Georgia, Cambria, serif;
+
+    /* Surfaces — warm ivory / soft off-white / clean white / light sage */
     --background: #FAFAF8;
     --surface: #FFFFFF;
     --surface-muted: #F5F5F3;
     --surface-elevated: #FFFFFF;
+    --sage: #EDF5F2;
+    --sage-deep: #D1E5DE;
+
+    /* Ink */
     --foreground: #171717;
     --foreground-secondary: #6B6B67;
     --foreground-muted: #8B8B86;
+    --text-main: #111827;
+    --text-muted: #4B5563;
+    --placeholder: #9CA3AF;
+
+    /* Borders */
     --border: #E7E5E0;
     --border-subtle: #F0EFEA;
+    --border-light: #E5E7EB;
+
+    /* Brand — deep forest green */
     --accent: #0B5D45;
     --accent-hover: #084936;
     --accent-light: #EDF5F2;
     --brand-primary: #1C3D32;
     --brand-hover: #152E26;
-    --text-main: #111827;
-    --text-muted: #4B5563;
-    --border-light: #E5E7EB;
-    --placeholder: #9CA3AF;
 
-    /* Semantic Status Tokens */
+    /* Charcoal anchors */
+    --charcoal: #1A1A1A;
+    --charcoal-surface: #222222;
+    --charcoal-border: #2E2E2E;
+
+    /* Elevation — single soft shadows only */
+    --shadow-xs: 0 1px 2px rgba(26, 26, 26, 0.04);
+    --shadow-sm: 0 1px 3px rgba(26, 26, 26, 0.06), 0 1px 2px rgba(26, 26, 26, 0.04);
+    --shadow-md: 0 4px 12px rgba(26, 26, 26, 0.06);
+
+    /* Radius */
+    --radius-sm: 8px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+
+    /* Motion */
+    --motion-fast: 150ms;
+    --motion-base: 220ms;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+    /* Semantic status */
     --status-success-bg: #EDF5F2;
     --status-success-text: #0B5D45;
     --status-success-border: #D1E5DE;
@@ -58,10 +88,26 @@
     background-color: #EDF3F0;
     color: #24483A;
   }
+
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 @layer components {
-  /* Premium Form Control Tokens */
+  /* Form control */
   .ile-input {
     @apply w-full h-11 px-3.5 bg-white border border-[#D1D5DB] rounded-lg text-sm text-[#111827] placeholder:text-[#9CA3AF] outline-none transition-[border-color,box-shadow,background-color] duration-150 ease-out;
   }
@@ -69,7 +115,7 @@
     @apply border-[#9CA3AF];
   }
   .ile-input:focus {
-    @apply border-[#065F46] ring-2 ring-[#065F46]/15;
+    @apply border-[#0B5D45] ring-2 ring-[#0B5D45]/15;
   }
   .ile-input-error {
     @apply border-rose-400 text-rose-900;
@@ -81,14 +127,69 @@
     @apply opacity-50 cursor-not-allowed bg-stone-50;
   }
 
-  /* Premium Primary Action Button */
+  /* Primary action — deep forest green */
   .ile-btn-primary {
-    @apply h-11 px-6 rounded-lg bg-[#065F46] hover:bg-[#044E39] active:bg-[#044E39] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-[background-color,transform,box-shadow] duration-150 ease-out active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#065F46]/25 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 shadow-xs cursor-pointer;
+    @apply h-11 px-6 rounded-lg bg-[#0B5D45] hover:bg-[#084936] active:bg-[#084936] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-[background-color,transform,box-shadow] duration-150 ease-out active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5D45]/25 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 cursor-pointer;
+    box-shadow: var(--shadow-xs);
   }
 
-  /* Premium Secondary Action Button */
+  /* Secondary action */
   .ile-btn-secondary {
-    @apply h-11 px-5 rounded-lg border border-[#E5E7EB] bg-white hover:border-[#9CA3AF] hover:bg-[#FAFAF8] text-sm font-medium text-[#4B5563] hover:text-[#111827] inline-flex items-center justify-center gap-2 transition-[border-color,background-color,color,transform] duration-150 ease-out active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#065F46]/25 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 cursor-pointer;
+    @apply h-11 px-5 rounded-lg border border-[#E5E7EB] bg-white hover:border-[#9CA3AF] hover:bg-[#FAFAF8] text-sm font-medium text-[#4B5563] hover:text-[#111827] inline-flex items-center justify-center gap-2 transition-[border-color,background-color,color,transform] duration-150 ease-out active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5D45]/25 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 cursor-pointer;
+  }
+
+  /* Soft surface panel (interaction containers only) */
+  .ile-panel {
+    @apply bg-white border border-[#E7E5E0] rounded-[10px];
+    box-shadow: var(--shadow-xs);
+  }
+
+  /* Section atmosphere — subtle sage wash, not flat single color */
+  .ile-section-atmosphere {
+    background:
+      radial-gradient(ellipse 80% 50% at 10% 0%, rgba(11, 93, 69, 0.04), transparent 55%),
+      radial-gradient(ellipse 60% 40% at 90% 100%, rgba(28, 61, 50, 0.03), transparent 50%),
+      var(--background);
+  }
+
+  /* Skeleton shimmer */
+  .ile-skeleton {
+    @apply relative overflow-hidden bg-[#EDEBE6];
+  }
+  .ile-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.55),
+      transparent
+    );
+    animation: ile-shimmer 1.4s var(--ease-out) infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ile-skeleton::after {
+      animation: none;
+      display: none;
+    }
+  }
+
+  /* Dense admin / finance tables — horizontal scroll on narrow viewports */
+  .ile-table-scroll {
+    @apply w-full overflow-x-auto -mx-1 px-1;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ile-table-scroll table {
+    @apply min-w-[640px] w-full text-left text-xs;
+  }
+}
+
+@keyframes ile-shimmer {
+  100% {
+    transform: translateX(100%);
   }
 }
 
@@ -104,7 +205,7 @@
 
 ::-webkit-scrollbar-thumb {
   background: #D5D3CE;
-  border-radius: 9999px;
+  border-radius: 8px;
 }
 
 ::-webkit-scrollbar-thumb:hover {

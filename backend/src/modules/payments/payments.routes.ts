@@ -6,6 +6,7 @@ import {
 } from "./payments.service";
 import { BankResolutionService } from "./bank-resolution.service";
 import { clientIp, consumeRateLimitAsync } from "../../lib/rate-limit";
+import { extractSession } from "../../lib/security";
 
 export async function paymentsRoutes(fastify: FastifyInstance) {
   // ─── GET /api/payments/banks — Nigerian bank list (Paystack + fallback) ───
@@ -46,7 +47,12 @@ export async function paymentsRoutes(fastify: FastifyInstance) {
     };
 
     const targetRef = body?.bookingId || body?.referenceCode;
-    const accessToken = body?.accessToken || (request.headers["x-booking-access-token"] as string) || undefined;
+    const accessToken =
+      body?.accessToken ||
+      (request.headers["x-booking-access-token"] as string) ||
+      (request.headers["x-access-token"] as string) ||
+      undefined;
+    const session = extractSession(request);
     if (!targetRef) {
       return reply.status(400).send({
         error: "Missing booking identifier (bookingId or referenceCode).",
@@ -54,7 +60,7 @@ export async function paymentsRoutes(fastify: FastifyInstance) {
     }
 
     try {
-      const result = await initializeBookingPayment(targetRef, accessToken);
+      const result = await initializeBookingPayment(targetRef, accessToken, session?.userId);
       if (!result.success) {
         return reply.status(400).send({ error: result.error || "Payment initialization failed." });
       }

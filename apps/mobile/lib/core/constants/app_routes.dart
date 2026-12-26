@@ -13,7 +13,9 @@ abstract final class AppRoutes {
   static const String explore = '/explore';
   static const String wishlist = '/wishlist';
   static const String bookings = '/bookings';
+  /// Legacy path kept as redirect target → in-app notifications (messaging removed).
   static const String inbox = '/inbox';
+  static const String notificationsTab = '/inbox';
   static const String profile = '/profile';
 
   // Search & property flows
@@ -26,6 +28,7 @@ abstract final class AppRoutes {
   static const String reservationStatus = '/bookings/status/:id';
   static const String editProfile = '/profile/edit';
   static const String notifications = '/profile/notifications';
+  static const String notificationPreferences = '/profile/notification-preferences';
   static const String help = '/profile/help';
   static const String amenities = '/property/:slug/amenities';
   static const String terms = '/legal/terms';
@@ -45,6 +48,12 @@ abstract final class AppRoutes {
   static const String hostPropertyDetail = '/host/properties/:id';
   static const String hostPropertyEdit = '/host/properties/:id/edit';
   static const String hostReservationDetail = '/host/reservations/:id';
+
+  // Finance / Earnings sub-routes
+  static const String hostEarningsHistory = '/host/earnings/history';
+  static const String hostWithdraw = '/host/withdraw';
+  static const String hostWithdrawConfirm = '/host/withdraw/confirm';
+  static const String hostWithdrawStatus = '/host/withdraw/status';
 
   static String hostReservationDetailPath(String id) =>
       '/host/reservations/$id';

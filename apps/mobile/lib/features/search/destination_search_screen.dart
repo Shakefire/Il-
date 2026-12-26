@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -167,10 +168,13 @@ class _DestinationSearchScreenState extends State<DestinationSearchScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: EditorialColors.background,
+        foregroundColor: EditorialColors.ink,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: const IleCircularBackButton(),
-        title: Text('Where to?', style: AppTypography.cardTitle),
+        title: Text('Where are you going?', style: AppTypography.screenTitle),
       ),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
@@ -227,7 +231,7 @@ class _DestinationSearchScreenState extends State<DestinationSearchScreen> {
               ),
             ),
             subtitle: Text(
-              'Use current location (permission on tap)',
+              'Use your current location to find nearby stays',
               style: AppTypography.caption,
             ),
             onTap: _locating ? null : _handleNearMe,

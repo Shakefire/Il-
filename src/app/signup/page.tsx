@@ -21,6 +21,8 @@ function SignupForm() {
 
   // Phase: "register" | "verify"
   const [phase, setPhase] = useState<"register" | "verify">("register");
+  const initialRole = searchParams.get("role") === "guest" ? "guest" : "host";
+  const [accountType, setAccountType] = useState<"guest" | "host">(initialRole);
 
   // Registration form fields
   const [firstName, setFirstName] = useState("");
@@ -104,18 +106,32 @@ function SignupForm() {
 
     setIsLoading(true);
     try {
-      await authApi.registerOwner({
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        email: email.trim().toLowerCase(),
-        password,
-      });
+      if (accountType === "guest") {
+        await authApi.register({
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+        });
+      } else {
+        await authApi.registerOwner({
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+        });
+      }
 
       // Successfully registered unverified account; OTP has been dispatched.
       // Transition to verification phase without establishing session until OTP succeeds.
       setPhase("verify");
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Unable to create partner account. Please try again.";
+      const msg =
+        err instanceof Error
+          ? err.message
+          : accountType === "guest"
+            ? "Unable to create guest account. Please try again."
+            : "Unable to create partner account. Please try again.";
       setErrorMessage(msg);
     } finally {
       setIsLoading(false);
@@ -136,7 +152,9 @@ function SignupForm() {
     try {
       await authApi.verifyEmail(fullCode, email.trim().toLowerCase());
       await refreshUser();
-      router.push(nextUrl || "/host/onboarding/business-type");
+      router.push(
+        nextUrl || (accountType === "guest" ? "/trips" : "/host/onboarding/business-type")
+      );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Verification code incorrect or expired.";
       setErrorMessage(msg);
@@ -294,6 +312,31 @@ function SignupForm() {
         {errorMessage && <FormAlert type="error" message={errorMessage} />}
 
         <form onSubmit={handleRegisterSubmit} className="space-y-4" noValidate>
+          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F3F4F6] border border-[#E5E7EB]">
+            <button
+              type="button"
+              onClick={() => setAccountType("guest")}
+              className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                accountType === "guest"
+                  ? "bg-white text-[#111827] shadow-sm"
+                  : "text-[#6B7280] hover:text-[#111827]"
+              }`}
+            >
+              Guest account
+            </button>
+            <button
+              type="button"
+              onClick={() => setAccountType("host")}
+              className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                accountType === "host"
+                  ? "bg-white text-[#111827] shadow-sm"
+                  : "text-[#6B7280] hover:text-[#111827]"
+              }`}
+            >
+              Host partner
+            </button>
+          </div>
+
           {/* Name Fields (Side by Side in 2-column inline grid) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <AuthInput

@@ -137,22 +137,21 @@ class _MarketplacePropertyCardState extends State<MarketplacePropertyCard> {
                             children: List<Widget>.generate(images.length, (
                               int i,
                             ) {
-                              final bool active = i == _page;
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                ),
-                                child: Text(
-                                  active ? '•' : '○',
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(
-                                      alpha: active ? 1 : 0.7,
-                                    ),
-                                    fontSize: 10,
-                                    height: 1,
+                                final bool active = i == _page;
+                                return AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 2.5,
                                   ),
-                                ),
-                              );
+                                  width: active ? 14 : 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(
+                                      alpha: active ? 0.96 : 0.55,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                );
                             }),
                           ),
                         ),
@@ -219,28 +218,13 @@ class _MarketplacePropertyCardState extends State<MarketplacePropertyCard> {
                                   amount: property.pricePerNight,
                                 ),
                               ),
-                              Material(
-                                color: EditorialColors.tint,
-                                borderRadius: AppRadius.pillAll,
-                                child: InkWell(
-                                  onTap: widget.onTap,
-                                  borderRadius: AppRadius.pillAll,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 6,
-                                    ),
-                                    child: Text(
-                                      'View Stay →',
-                                      style: AppTypography.supporting.copyWith(
-                                        color: EditorialColors.brand,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 13,
-                                      ),
-                                    ),
+                              if (property.reviewCount > 0)
+                                Text(
+                                  '${property.reviewCount} ${property.reviewCount == 1 ? 'review' : 'reviews'}',
+                                  style: AppTypography.caption.copyWith(
+                                    color: EditorialColors.inkMuted,
                                   ),
                                 ),
-                              ),
                             ],
                           ),
                         ),

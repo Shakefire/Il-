@@ -1,7 +1,12 @@
 import { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { authService, RegisterSchema, RegisterOwnerSchema, LoginSchema } from "./auth.service";
-import { createSessionToken, authenticateRequest, extractSession } from "../../lib/security";
+import {
+  createSessionToken,
+  authenticateRequest,
+  extractSession,
+  refreshSessionToken,
+} from "../../lib/security";
 import { env } from "../../config/env";
 import { clientIp, consumeRateLimitAsync } from "../../lib/rate-limit";
 
@@ -270,6 +275,20 @@ export async function authRoutes(fastify: FastifyInstance) {
     }
 
     return reply.send({ user });
+  });
+
+  // POST /api/auth/session/refresh — sliding JWT for still-valid sessions
+  fastify.post("/session/refresh", async (request, reply) => {
+    const session = await authenticateRequest(request, reply);
+    if (!session) return;
+    const token = refreshSessionToken(session);
+    reply.setCookie("session_token", token, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      maxAge: env.SESSION_MAX_AGE_DAYS * 24 * 60 * 60,
+    });
+    return reply.send({ success: true, token });
   });
 
   // PATCH /api/auth/profile — guest/host self profile (name/phone only)

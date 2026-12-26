@@ -1,8 +1,10 @@
 import { FastifyInstance } from "fastify";
 import { hostsService } from "./hosts.service";
 import { authenticateRequest } from "../../lib/security";
+import { hostPromotionRoutes } from "../promotions/promotions.routes";
 
 export async function hostsRoutes(fastify: FastifyInstance) {
+  await hostPromotionRoutes(fastify);
   // GET /api/host/profile — Get host profile and onboarding status
   fastify.get("/profile", async (request, reply) => {
     const session = await authenticateRequest(request, reply);
@@ -100,7 +102,7 @@ export async function hostsRoutes(fastify: FastifyInstance) {
     if (!session) return;
 
     try {
-      const result = await hostsService.submitOnboardingForReview(session.userId);
+      const result = await hostsService.submitOnboardingForReview(session.userId, request.body || {});
       return reply.send(result);
     } catch (error: any) {
       return reply.status(400).send({ error: error.message });

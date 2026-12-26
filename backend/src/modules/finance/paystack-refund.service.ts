@@ -42,6 +42,8 @@ export async function executePaystackRefund(
     return { verified: false, status: "unknown" };
   }
 
+  // Integer naira → kobo; never invent fractional kobo that could exceed provider txn.
+  const amountKobo = Math.max(0, Math.floor(Number(params.amountNaira)) * 100)
   const response = await fetch("https://api.paystack.co/refund", {
     method: "POST",
     headers: {
@@ -50,7 +52,7 @@ export async function executePaystackRefund(
     },
     body: JSON.stringify({
       transaction: params.transactionReference,
-      amount: params.amountNaira * 100,
+      amount: amountKobo,
       currency: "NGN",
       customer_note: params.customerNote,
       merchant_note: params.merchantNote,

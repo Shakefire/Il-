@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
 import '../models/booking.dart';
 import '../models/location_result.dart';
 import '../models/property.dart';
@@ -23,6 +26,31 @@ class IleApi {
         .whereType<Map>()
         .map((Map e) => LocationResult.fromJson(Map<String, dynamic>.from(e)))
         .toList();
+  }
+
+  /// Reverse geocodes coordinates to a human-readable Nigerian street address.
+  Future<LocationResult> reverseGeocode({
+    required double latitude,
+    required double longitude,
+  }) async {
+    final dynamic body = await _client.get(
+      '/api/locations/reverse',
+      query: <String, String>{
+        'lat': latitude.toString(),
+        'lon': longitude.toString(),
+      },
+    );
+    if (body is Map && body['success'] == true && body['data'] is Map) {
+      return LocationResult.fromJson(
+        Map<String, dynamic>.from(body['data'] as Map),
+      );
+    }
+    throw ApiException(
+      message: body is Map && body['error'] != null
+          ? body['error'].toString()
+          : 'Could not resolve physical address from location coordinates.',
+      statusCode: 400,
+    );
   }
 
   Future<SearchResponse> search({
@@ -121,10 +149,20 @@ class IleApi {
     final List<dynamic> raw =
         (body is Map ? body['properties'] as List<dynamic>? : null) ??
         <dynamic>[];
-    return raw
-        .whereType<Map>()
-        .map((Map e) => IleProperty.fromJson(Map<String, dynamic>.from(e)))
-        .toList();
+    // Skip malformed rows so one bad listing cannot empty the whole feed.
+    final List<IleProperty> parsed = <IleProperty>[];
+    for (final dynamic item in raw) {
+      if (item is! Map) continue;
+      try {
+        final IleProperty property =
+            IleProperty.fromJson(Map<String, dynamic>.from(item));
+        if (property.id.isEmpty) continue;
+        parsed.add(property);
+      } catch (_) {
+        continue;
+      }
+    }
+    return parsed;
   }
 
   Future<IleProperty?> getProperty(String slug) async {
@@ -167,6 +205,7 @@ class IleApi {
     required int guestCount,
     required String checkInDate,
     required String checkOutDate,
+    int? clientSubmittedTotal,
   }) async {
     final dynamic body = await _client.post(
       '/api/bookings',
@@ -179,6 +218,8 @@ class IleApi {
         'guestCount': guestCount,
         'checkInDate': checkInDate,
         'checkOutDate': checkOutDate,
+        if (clientSubmittedTotal != null)
+          'clientSubmittedTotal': clientSubmittedTotal,
       },
     );
     return _bookingFromEnvelope(body);
@@ -297,7 +338,7 @@ class IleApi {
     final dynamic body = await _client.post(
       '/api/host/wallet/withdraw',
       body: <String, dynamic>{
-        'amountNaira': ?amountNaira,
+        if (amountNaira != null) 'amountNaira': amountNaira,
       },
     );
     if (body is Map<String, dynamic>) return body;
@@ -358,8 +399,13 @@ class IleApi {
     return <String, dynamic>{};
   }
 
-  Future<Map<String, dynamic>> submitHostOnboarding() async {
-    final dynamic body = await _client.post('/api/host/onboarding/submit');
+  Future<Map<String, dynamic>> submitHostOnboarding([
+    Map<String, dynamic>? data,
+  ]) async {
+    final dynamic body = await _client.post(
+      '/api/host/onboarding/submit',
+      body: data ?? <String, dynamic>{},
+    );
     if (body is Map<String, dynamic>) return body;
     return <String, dynamic>{};
   }
@@ -430,23 +476,85 @@ class IleApi {
   }
 
   /// Upload base64 image via Fastify uploads (R2 or local). Returns `{ url, storageKey }`.
+  ///
+  /// Uses [ApiConfig.uploadBaseUrl] (Railway) for large payloads, then falls
+  /// back to the edge `/api/uploads` path when binary is unavailable.
   Future<Map<String, dynamic>> uploadImage({
     required String base64DataUriOrRaw,
     String folder = 'listings',
     String? propertyId,
     String? mimeType,
   }) async {
-    final dynamic body = await _client.post(
+    String raw = base64DataUriOrRaw;
+    String resolvedMime = mimeType ?? 'image/jpeg';
+    final Match? dataUri = RegExp(r'^data:([^;]+);base64,(.+)$').firstMatch(raw);
+    if (dataUri != null) {
+      resolvedMime = dataUri.group(1) ?? resolvedMime;
+      raw = dataUri.group(2) ?? raw;
+    }
+    try {
+      final dynamic body = await _client.postUpload(
+        '/api/uploads/binary',
+        body: <String, dynamic>{
+          'data': raw,
+          'folder': folder,
+          'mimeType': resolvedMime,
+          if (propertyId != null) 'propertyId': propertyId,
+        },
+      );
+      if (body is Map<String, dynamic>) return body;
+    } on ApiException catch (err) {
+      final bool missingRoute = err.statusCode == 404 ||
+          err.message.toLowerCase().contains('not found');
+      if (!missingRoute) rethrow;
+    }
+    try {
+      final dynamic railwayFallback = await _client.postUpload(
+        '/api/uploads',
+        body: <String, dynamic>{
+          'image': 'data:$resolvedMime;base64,$raw',
+          'folder': folder,
+          if (propertyId != null) 'propertyId': propertyId,
+          'mimeType': resolvedMime,
+        },
+      );
+      if (railwayFallback is Map<String, dynamic>) return railwayFallback;
+    } on ApiException catch (err) {
+      final bool missingRoute = err.statusCode == 404 ||
+          err.message.toLowerCase().contains('not found');
+      if (!missingRoute) rethrow;
+    }
+    final dynamic edgeFallback = await _client.post(
       '/api/uploads',
       body: <String, dynamic>{
-        'image': base64DataUriOrRaw,
+        'image': 'data:$resolvedMime;base64,$raw',
         'folder': folder,
         if (propertyId != null) 'propertyId': propertyId,
-        if (mimeType != null) 'mimeType': mimeType,
+        'mimeType': resolvedMime,
       },
     );
-    if (body is Map<String, dynamic>) return body;
+    if (edgeFallback is Map<String, dynamic>) return edgeFallback;
     return <String, dynamic>{};
+  }
+
+  /// Delete uploaded image from R2 / local storage.
+  Future<bool> deleteUploadImage({
+    required String storageKey,
+    String? propertyId,
+  }) async {
+    try {
+      final dynamic body = await _client.delete(
+        '/api/uploads',
+        body: <String, dynamic>{
+          'storageKey': storageKey,
+          if (propertyId != null) 'propertyId': propertyId,
+        },
+      );
+      if (body is Map && body['success'] == true) return true;
+      return false;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<List<Map<String, dynamic>>> getNigerianBanks() async {
@@ -464,15 +572,77 @@ class IleApi {
     required String bankCode,
     required String accountNumber,
   }) async {
-    final dynamic body = await _client.post(
-      '/api/bank-accounts/resolve',
-      body: <String, dynamic>{
-        'bankCode': bankCode,
-        'accountNumber': accountNumber,
-      },
-    );
-    if (body is Map<String, dynamic>) return body;
-    return <String, dynamic>{};
+    final Map<String, dynamic> reqBody = <String, dynamic>{
+      'bankCode': bankCode,
+      'accountNumber': accountNumber,
+      'bank_code': bankCode,
+      'account_number': accountNumber,
+    };
+
+    // 1. Primary endpoint: /api/bank-accounts/resolve
+    try {
+      final dynamic body = await _client.post(
+        '/api/bank-accounts/resolve',
+        body: reqBody,
+      );
+      if (body is Map<String, dynamic> && body.containsKey('resolved')) {
+        return body;
+      }
+    } on ApiException catch (err) {
+      if (err.body is Map<String, dynamic> &&
+          (err.body as Map<String, dynamic>).containsKey('resolved')) {
+        return err.body as Map<String, dynamic>;
+      }
+      if (err.body is Map && (err.body as Map).containsKey('resolved')) {
+        return Map<String, dynamic>.from(err.body as Map);
+      }
+    } catch (_) {
+      // Fall through to alternative endpoints
+    }
+
+    // 2. Alternative endpoint: /api/banks/resolve (POST)
+    try {
+      final dynamic body = await _client.post(
+        '/api/banks/resolve',
+        body: reqBody,
+      );
+      if (body is Map<String, dynamic> && body.containsKey('resolved')) {
+        return body;
+      }
+    } catch (_) {}
+
+    // 3. Alternative endpoint: /api/banks/resolve (GET)
+    try {
+      final dynamic body = await _client.get(
+        '/api/banks/resolve',
+        query: <String, String>{
+          'account_number': accountNumber,
+          'bank_code': bankCode,
+        },
+      );
+      if (body is Map<String, dynamic> && body.containsKey('resolved')) {
+        return body;
+      }
+    } catch (_) {}
+
+    // 4. Production edge fallback (https://ilestays.ng) if current origin returned 404
+    try {
+      final Uri edgeUri = Uri.parse('https://ilestays.ng/api/bank-accounts/resolve');
+      final http.Response res = await http.post(
+        edgeUri,
+        headers: <String, String>{'Content-Type': 'application/json'},
+        body: jsonEncode(reqBody),
+      ).timeout(const Duration(seconds: 15));
+      if (res.statusCode == 200 || res.statusCode == 422) {
+        final dynamic decoded = jsonDecode(res.body);
+        if (decoded is Map<String, dynamic>) return decoded;
+      }
+    } catch (_) {}
+
+    return <String, dynamic>{
+      'resolved': false,
+      'error': 'Could not verify bank account. Please check your bank and account number.',
+    };
   }
 
   Future<List<Map<String, dynamic>>> getHostPayouts() async {
@@ -571,6 +741,104 @@ class IleApi {
     return <String, dynamic>{};
   }
 
+  Future<Map<String, dynamic>> listHostPromotions(String propertyId) async {
+    final dynamic body =
+        await _client.get('/api/host/properties/$propertyId/promotions');
+    if (body is Map<String, dynamic>) return body;
+    return <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> createHostPromotion({
+    required String propertyId,
+    required Map<String, dynamic> data,
+  }) async {
+    final dynamic body = await _client.post(
+      '/api/host/properties/$propertyId/promotions',
+      body: data,
+    );
+    if (body is Map<String, dynamic>) return body;
+    return <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> updateHostPromotion({
+    required String propertyId,
+    required String promotionId,
+    required Map<String, dynamic> data,
+  }) async {
+    final dynamic body = await _client.put(
+      '/api/host/properties/$propertyId/promotions/$promotionId',
+      body: data,
+    );
+    if (body is Map<String, dynamic>) return body;
+    return <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> pauseHostPromotion({
+    required String propertyId,
+    required String promotionId,
+  }) async {
+    final dynamic body = await _client.post(
+      '/api/host/properties/$propertyId/promotions/$promotionId/pause',
+    );
+    if (body is Map<String, dynamic>) return body;
+    return <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> resumeHostPromotion({
+    required String propertyId,
+    required String promotionId,
+  }) async {
+    final dynamic body = await _client.post(
+      '/api/host/properties/$propertyId/promotions/$promotionId/resume',
+    );
+    if (body is Map<String, dynamic>) return body;
+    return <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> deleteHostPromotion({
+    required String propertyId,
+    required String promotionId,
+  }) async {
+    final dynamic body = await _client.delete(
+      '/api/host/properties/$propertyId/promotions/$promotionId',
+    );
+    if (body is Map<String, dynamic>) return body;
+    return <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> previewHostPromotion({
+    required String propertyId,
+    required Map<String, dynamic> data,
+  }) async {
+    final dynamic body = await _client.post(
+      '/api/host/properties/$propertyId/promotions/preview',
+      body: data,
+    );
+    if (body is Map<String, dynamic>) return body;
+    return <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> quoteStay({
+    required String propertyId,
+    required String checkIn,
+    required String checkOut,
+    int? guestCount,
+  }) async {
+    final Map<String, String> q = <String, String>{
+      'propertyId': propertyId,
+      'checkIn': checkIn,
+      'checkOut': checkOut,
+    };
+    if (guestCount != null) q['guestCount'] = '$guestCount';
+    final String qs = q.entries
+        .map((MapEntry<String, String> e) =>
+            '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}')
+        .join('&');
+    final dynamic body = await _client.get('/api/bookings/quote?$qs');
+    if (body is Map<String, dynamic>) return body;
+    return <String, dynamic>{};
+  }
+
   Future<Map<String, dynamic>> getHostPayoutAccount() async {
     final dynamic body = await _client.get('/api/host/payout-account');
     if (body is Map<String, dynamic>) return body;
@@ -588,6 +856,25 @@ class IleApi {
         'accountNumber': accountNumber,
       },
     );
+    if (body is Map<String, dynamic>) return body;
+    return <String, dynamic>{};
+  }
+
+  /// Authoritative guest refund estimate from backend (REF-C). Not a completed refund.
+  Future<Map<String, dynamic>> getRefundEstimate({
+    required String bookingId,
+    String? accessToken,
+  }) async {
+    final String q = (accessToken != null && accessToken.isNotEmpty)
+        ? '?accessToken=${Uri.encodeQueryComponent(accessToken)}'
+        : '';
+    final dynamic body = await _client.get(
+      '/api/bookings/$bookingId/refund-estimate$q',
+      accessToken: accessToken,
+    );
+    if (body is Map && body['estimate'] is Map) {
+      return Map<String, dynamic>.from(body['estimate'] as Map);
+    }
     if (body is Map<String, dynamic>) return body;
     return <String, dynamic>{};
   }
@@ -782,12 +1069,15 @@ class IleApi {
   Future<Map<String, dynamic>> getNotifications({
     int limit = 30,
     bool unreadOnly = false,
+    String? category,
   }) async {
     final dynamic body = await _client.get(
       '/api/notifications',
       query: <String, String>{
         'limit': '$limit',
         if (unreadOnly) 'unreadOnly': 'true',
+        if (category != null && category.isNotEmpty && category != 'all')
+          'category': category,
       },
     );
     return body is Map<String, dynamic>
@@ -857,6 +1147,25 @@ class IleApi {
     return body is Map<String, dynamic>
         ? body
         : <String, dynamic>{'success': true};
+  }
+
+  Future<Map<String, dynamic>> updateNotificationSettings(
+    Map<String, dynamic> patch,
+  ) async {
+    final dynamic body = await _client.patch(
+      '/api/notifications/settings',
+      body: patch,
+    );
+    return body is Map<String, dynamic>
+        ? body
+        : <String, dynamic>{'success': true};
+  }
+
+  Future<Map<String, dynamic>> listNotificationDevices() async {
+    final dynamic body = await _client.get('/api/notifications/devices');
+    return body is Map<String, dynamic>
+        ? body
+        : <String, dynamic>{'devices': <dynamic>[]};
   }
 
   /// Paystack init — only valid when booking status is PAYMENT_PENDING.

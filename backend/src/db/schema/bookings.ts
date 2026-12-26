@@ -33,6 +33,31 @@ export const bookings = pgTable("bookings", {
   hostNetAmount: integer("host_net_amount").default(0),
   /** Snapshot: share of classic host earnings owed to host (1–100). Phase 3 */
   hostPayoutPct: integer("host_payout_pct").default(100),
+  /** Snapshot of listing cancellation policy at payment confirmation (REF-C). */
+  cancellationPolicySnapshot: varchar("cancellation_policy_snapshot", { length: 40 }),
+  cancellationPolicyTerms: text("cancellation_policy_terms"),
+  /** Immutable arrival/checkout times copied from listing at booking create/confirm. */
+  checkInTimeSnapshot: varchar("check_in_time_snapshot", { length: 20 }),
+  checkOutTimeSnapshot: varchar("check_out_time_snapshot", { length: 20 }),
+  propertyTypeSnapshot: varchar("property_type_snapshot", { length: 50 }),
+  /** True when booking was created with app gross-up disabled (F1+). */
+  feeGrossupDisabled: integer("fee_grossup_disabled").default(0),
+
+  // Host-funded discount snapshots (immutable — never reconstruct from live promo)
+  /** Pre-discount guest merchandise (accommodation + embedded Ilé fees) */
+  originalAccommodationSubtotal: integer("original_accommodation_subtotal"),
+  discountAmount: integer("discount_amount").default(0),
+  promotionId: varchar("promotion_id", { length: 100 }),
+  promotionName: varchar("promotion_name", { length: 120 }),
+  promotionDiscountType: varchar("promotion_discount_type", { length: 30 }),
+  promotionDiscountValue: integer("promotion_discount_value"),
+  promotionMaxDiscountAmount: integer("promotion_max_discount_amount"),
+  promotionMinimumNights: integer("promotion_minimum_nights"),
+  /** Calc engine version e.g. host-discount-v1 */
+  discountCalcVersion: varchar("discount_calc_version", { length: 40 }),
+  discountAppliedAt: timestamp("discount_applied_at", { withTimezone: true }),
+  /** JSON detail of eligibility + formula inputs for audit */
+  discountSnapshotJson: text("discount_snapshot_json"),
 
   status: varchar("status", { length: 30 }).notNull().default("PENDING"),
   /** Absolute deadline for host accept/decline (create + 120s) */

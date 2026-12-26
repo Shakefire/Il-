@@ -10,29 +10,28 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <div className="min-h-screen pb-24 sm:pb-32">
-      {/* Back Link */}
+    <div className="min-h-screen pb-24 sm:pb-32 ile-section-atmosphere">
       <div className="max-w-4xl mx-auto px-6 sm:px-8 pt-8 pb-4">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-sm text-[#6B6B67] hover:text-[#171717] transition-colors"
+          className="inline-flex items-center gap-2 text-sm text-primary-secondary hover:text-primary transition-colors min-h-[44px]"
         >
-          <ArrowLeft size={16} />
-          <span>Back to Homepage</span>
+          <ArrowLeft size={16} aria-hidden="true" />
+          <span>Back to home</span>
         </Link>
       </div>
 
-      {/* Hero Section */}
-      <header className="max-w-4xl mx-auto px-6 sm:px-8 pt-6 pb-12 space-y-4 border-b border-[#E7E5E0]">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-[#EDF3F0] text-[#0B5D45] border border-[#D5E5DC]">
-          <Lock size={14} />
-          <span>Nigeria Data Protection Act (NDPA) Compliant</span>
+      <header className="max-w-4xl mx-auto px-6 sm:px-8 pt-6 pb-12 space-y-4 border-b border-border">
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-medium bg-sage text-emerald border border-sage-deep">
+          <Lock size={14} aria-hidden="true" />
+          <span>Nigeria Data Protection Act (NDPA)</span>
         </div>
-        <h1 className="font-display text-4xl sm:text-5xl text-[#171717] font-normal tracking-tight">
+        <h1 className="font-display text-4xl sm:text-5xl text-primary font-normal tracking-tight">
           Privacy Policy
         </h1>
-        <p className="text-[17px] text-[#6B6B67] leading-relaxed max-w-2xl font-light">
-          We treat your personal data with utmost discretion. Here is how we collect, safeguard, and utilize your information across Ilé.
+        <p className="text-[17px] text-primary-secondary leading-relaxed max-w-2xl font-light">
+          How Ilé collects, safeguards, and uses personal data for bookings and
+          identity verification.
         </p>
       </header>
 

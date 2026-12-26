@@ -128,4 +128,50 @@ export async function uploadsRoutes(fastify: FastifyInstance) {
     const success = await deleteImage(body.storageKey);
     return reply.send({ success });
   });
+
+    // POST /api/uploads/binary — auth required; accepts base64 `data` without data-URI wrapper (smaller than full data URI posts)
+  fastify.post("/binary", async (request, reply) => {
+    const session = await authenticateRequest(request, reply);
+    if (!session) return;
+    const body = (request.body || {}) as {
+      data?: string
+      mimeType?: string
+      folder?: string
+      propertyId?: string
+    }
+    if (!body.data) {
+      return reply.status(400).send({ error: "Missing binary data field." })
+    }
+    if (body.propertyId && session.role !== "admin") {
+      const db = getDb()
+      const [prop] = await db
+        .select({ hostId: schema.properties.hostId })
+        .from(schema.properties)
+        .where(eq(schema.properties.id, body.propertyId))
+        .limit(1)
+      if (prop && prop.hostId !== session.userId) {
+        return reply.status(403).send({ error: "You do not have permission to upload photos for this property." })
+      }
+    }
+    const mimeType = body.mimeType || "image/jpeg"
+    const buffer = Buffer.from(body.data, "base64")
+    if (buffer.length > 15 * 1024 * 1024) {
+      return reply.status(400).send({ error: "File exceeds maximum allowed size of 15MB." })
+    }
+    const result = await uploadImage(buffer, mimeType, {
+      folder: body.folder || "properties",
+      propertyId: body.propertyId,
+    })
+    if (!result.success) {
+      return reply.status(400).send({ error: result.error || "Failed to upload file." })
+    }
+    return reply.status(201).send({
+      success: true,
+      url: result.url,
+      storageKey: result.storageKey,
+      mediaType: mimeType.startsWith("video/") ? "video" : "image",
+      uploadStatus: "completed",
+      byteSize: buffer.length,
+    })
+  });
 }

@@ -18,6 +18,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
+import BrandLogo from "@/components/BrandLogo";
 
 // ─── Newsletter Section ────────────────────────────────────────────────────────
 
@@ -79,24 +80,24 @@ function NewsletterSection() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-12 items-center">
         <div>
           <h3 className="font-display text-xl sm:text-2xl text-white font-normal tracking-tight">
-            Stay Inspired. Stay Connected.
+            A little inspiration for your next stay.
           </h3>
           <p className="mt-1.5 text-[14px] text-[#9E9E9A] leading-relaxed">
-            Discover exceptional stays, exclusive offers and hospitality updates from Ilé.
+            Discover new places, featured apartments and occasional offers from Ilé.
           </p>
         </div>
 
         <form onSubmit={handleSubscribe} noValidate aria-label="Newsletter subscription">
           <div className="flex flex-col sm:flex-row gap-3">
             <label htmlFor="newsletter-email" className="sr-only">
-              Email address
+              Your email address
             </label>
             <input
               id="newsletter-email"
               type="email"
               value={email}
               onChange={(e) => { setEmail(e.target.value); reset(); }}
-              placeholder="Enter your email address"
+              placeholder="Your email address"
               disabled={status === "loading"}
               autoComplete="email"
               className="flex-1 min-w-0 px-4 py-3 rounded-xl bg-[#1E1E1E] border border-[#2E2E2E] text-white placeholder-[#6B6B67] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#0B5D45] focus:border-transparent transition-all disabled:opacity-60"
@@ -109,10 +110,10 @@ function NewsletterSection() {
               {status === "loading" ? (
                 <Loader2 size={16} className="animate-spin" />
               ) : status === "success" ? (
-                "Subscribed ✓"
+                "Subscribed"
               ) : (
                 <>
-                  Subscribe <ArrowRight size={15} />
+                  Keep Me Updated <ArrowRight size={15} />
                 </>
               )}
             </button>
@@ -227,32 +228,32 @@ export default function Footer() {
 
           {/* ── Brand Column ── */}
           <div className="md:col-span-4 flex flex-col gap-5 pb-8 md:pb-0 border-b border-[#1E1E1E] md:border-0 mb-2 md:mb-0">
-            <Link href="/" className="inline-flex items-center gap-2" aria-label="Ilé — Home">
-              <span className="font-display text-[22px] tracking-tight text-white font-normal leading-none">
-                Ilé
-              </span>
-              <span className="w-1.5 h-1.5 rounded-full bg-[#0B5D45]" />
+            <Link href="/" className="inline-flex items-center gap-2.5" aria-label="Ilé — Home">
+              <BrandLogo size={38} tone="light" />
             </Link>
 
-            <p className="text-[13.5px] leading-relaxed text-[#9E9E9A] max-w-xs">
-              Thoughtfully curated accommodations across Abuja and Lagos. Every stay is
-              verified in person for continuous power, high-speed fiber internet, and gated
-              perimeter security.
-            </p>
+            <div className="space-y-1.5 max-w-xs">
+              <p className="font-display text-[17px] text-white font-normal">
+                Your Home Away From Home.
+              </p>
+              <p className="text-[13.5px] leading-relaxed text-[#9E9E9A]">
+                Find quality short-stay apartments in Abuja and Lagos, selected to help you feel at home wherever you go.
+              </p>
+            </div>
 
-            {/* Trust badges */}
+            {/* Simple honest trust statements */}
             <div className="flex flex-col gap-2 text-[12px] text-[#8A8A85]">
               <div className="flex items-center gap-2">
-                <Zap size={12} className="text-[#0B5D45] flex-shrink-0" />
-                <span>24/7 Power Verified</span>
+                <ShieldCheck size={12} className="text-[#0B5D45] flex-shrink-0" />
+                <span>Property details reviewed</span>
               </div>
               <div className="flex items-center gap-2">
-                <ShieldCheck size={12} className="text-[#0B5D45] flex-shrink-0" />
-                <span>In-Person Vetted</span>
+                <Zap size={12} className="text-[#0B5D45] flex-shrink-0" />
+                <span>Clear booking information</span>
               </div>
               <div className="flex items-center gap-2">
                 <Lock size={12} className="text-[#0B5D45] flex-shrink-0" />
-                <span>Secure Payments</span>
+                <span>Secure payments</span>
               </div>
             </div>
 
@@ -301,39 +302,31 @@ export default function Footer() {
           {/* ── Nav columns (8 cols) ── */}
           <div className="md:col-span-8 grid grid-cols-1 md:grid-cols-4 gap-0 md:gap-8 divide-y divide-[#1E1E1E] md:divide-y-0 pt-2 md:pt-0">
 
-            {/* Discover */}
-            <FooterColumn title="Discover">
+            {/* Explore */}
+            <FooterColumn title="Explore">
               <FooterLink href="/search">Find a Stay</FooterLink>
-              <FooterLink href="/about#how-it-works">How It Works</FooterLink>
-              <FooterLink href="/trips">My Bookings</FooterLink>
-              <FooterLink href="/about#contact">Guest Support</FooterLink>
-              <FooterLink href="/search">Popular Destinations</FooterLink>
+              <FooterLink href="/search?destination=Abuja">Abuja</FooterLink>
+              <FooterLink href="/search?destination=Lagos">Lagos</FooterLink>
             </FooterColumn>
 
-            {/* For Hosts */}
-            <FooterColumn title="For Hosts">
-              <FooterLink href="/become-a-host">Become a Host</FooterLink>
-              <FooterLink href="/login">Host Login</FooterLink>
-              <FooterLink href="/host/dashboard">Host Dashboard</FooterLink>
+            {/* Hosting */}
+            <FooterColumn title="Hosting">
               <FooterLink href="/become-a-host">List Your Property</FooterLink>
-              <FooterLink href="/about#standards">Hosting Standards</FooterLink>
+              <FooterLink href="/host">Host Information</FooterLink>
+            </FooterColumn>
+
+            {/* Help */}
+            <FooterColumn title="Help">
+              <FooterLink href="/support">Contact Us</FooterLink>
+              <FooterLink href="/about#faq">Frequently Asked Questions</FooterLink>
+              <FooterLink href="/trips">Booking Help</FooterLink>
             </FooterColumn>
 
             {/* Company */}
             <FooterColumn title="Company">
               <FooterLink href="/about">About Ilé</FooterLink>
-              <FooterLink href="/about#standards">Infrastructure Standards</FooterLink>
-              <FooterLink href="/about#contact">Contact Us</FooterLink>
-              <FooterLink href="/about#contact">Concierge &amp; Support</FooterLink>
-            </FooterColumn>
-
-            {/* Legal */}
-            <FooterColumn title="Legal">
-              <FooterLink href="/terms">Terms of Service</FooterLink>
               <FooterLink href="/privacy">Privacy Policy</FooterLink>
-              <FooterLink href="/terms#guest-guarantee">Guest Guarantee</FooterLink>
-              <FooterLink href="/terms#cancellations">Cancellation Policy</FooterLink>
-              <FooterLink href="/sitemap.xml">Sitemap</FooterLink>
+              <FooterLink href="/terms">Terms and Conditions</FooterLink>
             </FooterColumn>
 
           </div>
@@ -341,10 +334,10 @@ export default function Footer() {
 
         {/* Bottom bar */}
         <div className="pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-[12px] text-[#5A5A56]">
-          <p>© 2026 Ilé Hospitality Ltd. Abuja · Lagos, Nigeria.</p>
+          <p>© {new Date().getFullYear()} Ilé. All rights reserved.</p>
           <div className="flex items-center gap-1.5 text-[#6B6B67]">
             <span className="w-1.5 h-1.5 rounded-full bg-[#0B5D45] flex-shrink-0" aria-hidden="true" />
-            <span>Verified Hospitality Network</span>
+            <span>Stay. Relax. Belong.</span>
           </div>
         </div>
 

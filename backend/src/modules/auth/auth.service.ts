@@ -636,6 +636,8 @@ export const authService = {
     });
 
     const { notifyUserEvent } = await import("../notifications/orchestrator");
+    const { renderCatalogue } = await import("../notifications/catalogue");
+    const resetMsg = renderCatalogue("PASSWORD_RESET_REQUESTED", {});
     notifyUserEvent({
       userId: user.id,
       event: "PASSWORD_RESET_REQUESTED",
@@ -645,8 +647,8 @@ export const authService = {
         email: emailPayload,
         inbox: {
           userId: user.id,
-          title: "Password reset requested",
-          body: "If you did not request this, you can ignore the email. Your account stays secure.",
+          title: resetMsg.title,
+          body: resetMsg.body,
           deepLink: "/forgot-password",
         },
         push: true,
@@ -661,7 +663,13 @@ export const authService = {
     data: { firstName?: string; lastName?: string; phone?: string }
   ) {
     const db = getDb();
+    const [existing] = await db
+      .select({ phone: schema.users.phone })
+      .from(schema.users)
+      .where(eq(schema.users.id, userId))
+      .limit(1);
     const patch: Record<string, unknown> = { updatedAt: new Date() };
+    let phoneChanged = false;
     if (typeof data.firstName === "string" && data.firstName.trim()) {
       patch.firstName = data.firstName.trim();
     }
@@ -676,8 +684,10 @@ export const authService = {
           throw new Error(phoneCheck.error);
         }
         patch.phone = phoneCheck.value;
+        phoneChanged = phoneCheck.value !== existing?.phone;
       } else {
         patch.phone = null;
+        phoneChanged = Boolean(existing?.phone);
       }
       patch.phoneVerified = false;
     }
@@ -690,6 +700,26 @@ export const authService = {
       .where(eq(schema.users.id, userId))
       .returning();
     if (!updated) throw new Error("User not found");
+    if (phoneChanged) {
+      const { notifyUserEvent } = await import("../notifications/orchestrator");
+      const { renderCatalogue } = await import("../notifications/catalogue");
+      const accountMsg = renderCatalogue("ACCOUNT_DETAILS_UPDATED", {});
+      notifyUserEvent({
+        userId,
+        event: "ACCOUNT_DETAILS_UPDATED",
+        category: "security",
+        channels: {
+          category: "security",
+          inbox: {
+            userId,
+            title: accountMsg.title,
+            body: accountMsg.body,
+            deepLink: "/account",
+          },
+          push: true,
+        },
+      });
+    }
     return this.getCurrentUser(userId);
   },
 
@@ -728,13 +758,33 @@ export const authService = {
       })
       .where(eq(schema.users.id, user.id));
 
-    // Send confirmation of password reset for security
-    sendEmail(
-      passwordResetSuccessEmail({
-        name: user.firstName,
-        email: user.email,
+    // Send confirmation of password reset for security via orchestrator
+    import("../notifications/orchestrator")
+      .then(async ({ notifyUserEvent }) => {
+        const { renderCatalogue } = await import("../notifications/catalogue");
+        const changedMsg = renderCatalogue("PASSWORD_CHANGED", {});
+        const emailPayload = passwordResetSuccessEmail({
+          name: user.firstName,
+          email: user.email,
+        });
+        notifyUserEvent({
+          userId: user.id,
+          event: "PASSWORD_CHANGED",
+          category: "security",
+          channels: {
+            category: "security",
+            email: emailPayload,
+            inbox: {
+              userId: user.id,
+              title: changedMsg.title,
+              body: changedMsg.body,
+              deepLink: "/account",
+            },
+            push: true,
+          },
+        });
       })
-    ).catch((err) => console.warn("[Auth] Failed to dispatch password reset success email:", err));
+      .catch((err) => console.warn("[Auth] Failed to dispatch password changed notification:", err));
 
     return true;
   },

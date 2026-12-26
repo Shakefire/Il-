@@ -1,0 +1,62 @@
+{
+  "polledAt": "2026-11-29T19:30:26.972Z",
+  "secretMode": "sk_test",
+  "allTerminal": true,
+  "allAmountMatch": true,
+  "refunds": [
+    {
+      "label": "REF-A",
+      "id": "19383910",
+      "expectedNaira": 55000,
+      "paymentRef": "ile_f5_A_1795979342510_chg",
+      "httpStatus": 200,
+      "status": "processed",
+      "terminal": true,
+      "amountKobo": 5500000,
+      "deductedKobo": 5500000,
+      "amountNaira": 55000,
+      "currency": "NGN",
+      "refunded_at": "2026-11-29T19:15:04.000Z",
+      "transaction_reference": "ile_f5_A_1795979342510_chg",
+      "reason": "PROCESSED",
+      "fully_deducted": 1,
+      "amountMatchesExpected": true
+    },
+    {
+      "label": "REF-B",
+      "id": "19383912",
+      "expectedNaira": 111776,
+      "paymentRef": "ile_f5_B_1795979375576_chg",
+      "httpStatus": 200,
+      "status": "processed",
+      "terminal": true,
+      "amountKobo": 11177600,
+      "deductedKobo": 11177600,
+      "amountNaira": 111776,
+      "currency": "NGN",
+      "refunded_at": "2026-11-29T19:15:04.000Z",
+      "transaction_reference": "ile_f5_B_1795979375576_chg",
+      "reason": "PROCESSED",
+      "fully_deducted": 1,
+      "amountMatchesExpected": true
+    },
+    {
+      "label": "REF-C",
+      "id": "19383920",
+      "expectedNaira": 100000,
+      "paymentRef": "ile_f5_C_1795979408487_chg",
+      "httpStatus": 200,
+      "status": "processed",
+      "terminal": true,
+      "amountKobo": 10000000,
+      "deductedKobo": 10000000,
+      "amountNaira": 100000,
+      "currency": "NGN",
+      "refunded_at": "2026-11-29T19:30:04.000Z",
+      "transaction_reference": "ile_f5_C_1795979408487_chg",
+      "reason": "PROCESSED",
+      "fully_deducted": 1,
+      "amountMatchesExpected": true
+    }
+  ]
+}

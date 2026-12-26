@@ -1,10 +1,11 @@
 // Unified Ilé Frontend API Client
 
+import { getAuthHeaders } from "./auth-headers";
+
 function getAuthHeader(): Record<string, string> {
-  if (typeof window === "undefined") return {};
-  const token = localStorage.getItem("ile_token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return getAuthHeaders();
 }
+
 
 export const api = {
   // Properties
@@ -29,6 +30,7 @@ export const api = {
   // Search
   async search(params: {
     location?: string;
+    destination?: string;
     lat?: number | string;
     lng?: number | string;
     radius?: number | string;
@@ -40,9 +42,13 @@ export const api = {
     maxPrice?: number | string;
     minPrice?: number | string;
     powerType?: string;
+    amenities?: string | string[];
+    page?: number | string;
+    limit?: number | string;
   }) {
     const query = new URLSearchParams();
     if (params.location) query.set("location", params.location);
+    if (params.destination) query.set("destination", params.destination);
     if (params.lat) query.set("lat", String(params.lat));
     if (params.lng) query.set("lng", String(params.lng));
     if (params.radius) query.set("radius", String(params.radius));
@@ -54,6 +60,12 @@ export const api = {
     if (params.maxPrice) query.set("maxPrice", String(params.maxPrice));
     if (params.minPrice) query.set("minPrice", String(params.minPrice));
     if (params.powerType) query.set("powerType", params.powerType);
+    if (params.amenities) {
+      const value = Array.isArray(params.amenities) ? params.amenities.join(",") : params.amenities;
+      if (value) query.set("amenities", value);
+    }
+    if (params.page) query.set("page", String(params.page));
+    if (params.limit) query.set("limit", String(params.limit));
 
     const res = await fetch(`/api/search?${query.toString()}`, { credentials: "include" });
     if (!res.ok) throw new Error("Search request failed");
@@ -70,6 +82,8 @@ export const api = {
     guestCount: number;
     checkInDate: string;
     checkOutDate: string;
+    specialRequests?: string;
+    clientSubmittedTotal?: number;
   }) {
     const res = await fetch("/api/bookings", {
       method: "POST",
@@ -82,7 +96,12 @@ export const api = {
     });
 
     const body = await res.json();
-    if (!res.ok) throw new Error(body.error || "Failed to create booking");
+    if (!res.ok) {
+      const err: any = new Error(body.error || "Failed to create booking");
+      err.code = body.code;
+      err.status = res.status;
+      throw err;
+    }
     return body;
   },
 
@@ -129,9 +148,12 @@ export const api = {
     return body;
   },
 
-  async getBookingContact(bookingId: string, _accessToken?: string) {
-    const res = await fetch(`/api/bookings/${bookingId}/contact`, {
-      headers: getAuthHeader(),
+  async getBookingContact(bookingId: string, accessToken?: string) {
+    const headers: Record<string, string> = { ...getAuthHeader() };
+    if (accessToken) headers["X-Access-Token"] = accessToken;
+    const qs = accessToken ? `?accessToken=${encodeURIComponent(accessToken)}` : "";
+    const res = await fetch(`/api/bookings/${bookingId}/contact${qs}`, {
+      headers,
       credentials: "include",
     });
 
@@ -140,7 +162,65 @@ export const api = {
     return body;
   },
 
-  async createReview(payload: { bookingId: string; overallRating: number; title?: string; body?: string }) {
+  async getGuestRefundEstimate(bookingId: string, accessToken?: string) {
+    const headers: Record<string, string> = { ...getAuthHeader() };
+    if (accessToken) headers["X-Access-Token"] = accessToken;
+    const qs = accessToken ? `?accessToken=${encodeURIComponent(accessToken)}` : "";
+    const res = await fetch(`/api/bookings/${bookingId}/refund-estimate${qs}`, {
+      headers,
+      credentials: "include",
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || "Could not load refund estimate");
+    return body;
+  },
+
+  async getMyReviews() {
+    const res = await fetch("/api/reviews/mine", {
+      headers: getAuthHeader(),
+      credentials: "include",
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || "Could not load your reviews");
+    return body;
+  },
+
+  async respondToReview(reviewId: string, response: string) {
+    const res = await fetch(`/api/reviews/${encodeURIComponent(reviewId)}/respond`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeader() },
+      credentials: "include",
+      body: JSON.stringify({ response }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || "Could not post response");
+    return body;
+  },
+
+  async moderateReview(reviewId: string, status: "VISIBLE" | "HIDDEN", reason?: string) {
+    const res = await fetch(`/api/reviews/${encodeURIComponent(reviewId)}/moderate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeader() },
+      credentials: "include",
+      body: JSON.stringify({ status, reason }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || "Could not moderate review");
+    return body;
+  },
+
+  async createReview(payload: {
+    bookingId: string;
+    overallRating: number;
+    cleanlinessRating?: number;
+    accuracyRating?: number;
+    locationRating?: number;
+    valueRating?: number;
+    communicationRating?: number;
+    infrastructureRating?: number;
+    title?: string;
+    body?: string;
+  }) {
     const res = await fetch("/api/reviews", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...getAuthHeader() },
@@ -703,6 +783,113 @@ export const api = {
     return body;
   },
 
+  async listHostPromotions(propertyId: string) {
+    const res = await fetch(`/api/host/properties/${propertyId}/promotions`, {
+      headers: getAuthHeader(),
+      credentials: "include",
+    })
+    const body = await res.json()
+    if (!res.ok) throw new Error(body.error || "Failed to load discounts")
+    return body
+  },
+
+  async createHostPromotion(propertyId: string, data: Record<string, unknown>) {
+    const res = await fetch(`/api/host/properties/${propertyId}/promotions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeader() },
+      credentials: "include",
+      body: JSON.stringify(data),
+    })
+    const body = await res.json()
+    if (!res.ok) throw new Error(body.error || "Failed to create discount")
+    return body
+  },
+
+  async updateHostPromotion(
+    propertyId: string,
+    promotionId: string,
+    data: Record<string, unknown>
+  ) {
+    const res = await fetch(`/api/host/properties/${propertyId}/promotions/${promotionId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...getAuthHeader() },
+      credentials: "include",
+      body: JSON.stringify(data),
+    })
+    const body = await res.json()
+    if (!res.ok) throw new Error(body.error || "Failed to update discount")
+    return body
+  },
+
+  async pauseHostPromotion(propertyId: string, promotionId: string) {
+    const res = await fetch(
+      `/api/host/properties/${propertyId}/promotions/${promotionId}/pause`,
+      { method: "POST", headers: getAuthHeader(), credentials: "include" }
+    )
+    const body = await res.json()
+    if (!res.ok) throw new Error(body.error || "Failed to pause discount")
+    return body
+  },
+
+  async resumeHostPromotion(propertyId: string, promotionId: string) {
+    const res = await fetch(
+      `/api/host/properties/${propertyId}/promotions/${promotionId}/resume`,
+      { method: "POST", headers: getAuthHeader(), credentials: "include" }
+    )
+    const body = await res.json()
+    if (!res.ok) throw new Error(body.error || "Failed to resume discount")
+    return body
+  },
+
+  async deleteHostPromotion(propertyId: string, promotionId: string) {
+    const res = await fetch(`/api/host/properties/${propertyId}/promotions/${promotionId}`, {
+      method: "DELETE",
+      headers: getAuthHeader(),
+      credentials: "include",
+    })
+    const body = await res.json()
+    if (!res.ok) throw new Error(body.error || "Failed to delete discount")
+    return body
+  },
+
+  async previewHostPromotion(
+    propertyId: string,
+    data: {
+      checkInDate: string
+      checkOutDate: string
+      promotionId?: string
+      draft?: Record<string, unknown>
+    }
+  ) {
+    const res = await fetch(`/api/host/properties/${propertyId}/promotions/preview`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeader() },
+      credentials: "include",
+      body: JSON.stringify(data),
+    })
+    const body = await res.json()
+    if (!res.ok) throw new Error(body.error || "Failed to preview discount")
+    return body
+  },
+
+  async quoteStay(params: {
+    propertyId: string
+    checkIn: string
+    checkOut: string
+    guestCount?: number
+  }) {
+    const q = new URLSearchParams({
+      propertyId: params.propertyId,
+      checkIn: params.checkIn,
+      checkOut: params.checkOut,
+    })
+    if (params.guestCount != null) q.set("guestCount", String(params.guestCount))
+    const res = await fetch(`/api/bookings/quote?${q.toString()}`)
+    const body = await res.json()
+    if (!res.ok) throw new Error(body.error || "Failed to load stay quote")
+    return body
+  },
+
   // Admin API
   async getAdminStats() {
     const res = await fetch("/api/admin/stats", {
@@ -751,14 +938,35 @@ export const api = {
     return body;
   },
 
-  async suspendProperty(propertyId: string) {
+  async suspendProperty(propertyId: string, reason?: string) {
     const res = await fetch(`/api/admin/properties/${propertyId}/suspend`, {
       method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeader() },
+      credentials: "include",
+      body: JSON.stringify(reason ? { reason } : {}),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || "Failed to suspend property");
+    return body;
+  },
+
+  async getAdminNewsletter(page = 1, limit = 50) {
+    const res = await fetch(`/api/admin/newsletter?page=${page}&limit=${limit}`, {
       headers: getAuthHeader(),
       credentials: "include",
     });
     const body = await res.json();
-    if (!res.ok) throw new Error(body.error || "Failed to suspend property");
+    if (!res.ok) throw new Error(body.error || "Failed to load newsletter subscribers");
+    return body;
+  },
+
+  async getAdminPropertyPromotions(propertyId: string) {
+    const res = await fetch(`/api/admin/properties/${encodeURIComponent(propertyId)}/promotions`, {
+      headers: getAuthHeader(),
+      credentials: "include",
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || "Failed to load property promotions");
     return body;
   },
 
@@ -1063,11 +1271,24 @@ export const api = {
     return body;
   },
 
-  async getAdminRefundPreview(bookingId: string) {
-    const res = await fetch(
-      `/api/admin/finance/refunds/preview?bookingId=${encodeURIComponent(bookingId)}`,
-      { headers: getAuthHeader(), credentials: "include" }
-    );
+  async getAdminRefundPreview(
+    bookingId: string,
+    opts?: {
+      method?: "A" | "B" | "C";
+      percent?: number;
+      amountNaira?: number;
+      manualAdjustment?: boolean;
+    }
+  ) {
+    const params = new URLSearchParams({ bookingId });
+    if (opts?.method) params.set("method", opts.method);
+    if (opts?.percent != null) params.set("percent", String(opts.percent));
+    if (opts?.amountNaira != null) params.set("amountNaira", String(opts.amountNaira));
+    if (opts?.manualAdjustment) params.set("manualAdjustment", "1");
+    const res = await fetch(`/api/admin/finance/refunds/preview?${params.toString()}`, {
+      headers: getAuthHeader(),
+      credentials: "include",
+    });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || "Failed to load refund preview");
     return body.preview;
@@ -1089,6 +1310,10 @@ export const api = {
     adminNotes?: string;
     paystackRefundId?: string;
     amountNaira?: number;
+    refundMethod?: "A" | "B" | "C";
+    refundPercent?: number;
+    calculationSnapshotToken?: string;
+    manualAdjustment?: boolean;
   }) {
     const res = await fetch("/api/admin/finance/refunds", {
       method: "POST",

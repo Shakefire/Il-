@@ -6,15 +6,19 @@ import { calculatePaystackFee } from "./utils"
  * Platform commission is not shown to guests.
  */
 export const REVIEW_NO_PAYMENT_COPY =
-  "No payment is required yet. The host must confirm availability. This total is an estimate — the server sets the payable amount when you send the request."
+  "No payment is required yet. The host must confirm availability. Stay total is Acc+Ilé merchandise; any card processing fee is estimated and applied by Paystack at checkout — the server sets the final payable."
 
 export type GuestStayEstimate = {
   nightlyRate: number
   nights: number
   accommodationSubtotal: number
   processingFee: number
+  /** Merchandise only (charge authority to Paystack). */
+  merchandiseTotal: number
+  /** Estimate of what the guest card may be charged (merchandise + estimated Paystack fee). */
   estimatedTotal: number
   isFinalPayable: false
+  processingFeeIsEstimate: true
 }
 
 export function estimateGuestStay(nightlyRate: number, nights: number): GuestStayEstimate {
@@ -27,7 +31,9 @@ export function estimateGuestStay(nightlyRate: number, nights: number): GuestSta
     nights: safeNights,
     accommodationSubtotal,
     processingFee,
+    merchandiseTotal: accommodationSubtotal,
     estimatedTotal: accommodationSubtotal + processingFee,
     isFinalPayable: false,
+    processingFeeIsEstimate: true,
   }
 }

@@ -45,9 +45,15 @@ export default function DestinationTile({
       {/* Editorial Content with balanced bottom padding */}
       <div className="absolute inset-0 p-8 sm:p-10 pb-8 sm:pb-9 flex flex-col justify-between text-white">
         <div className="flex justify-between items-start">
-          <span className="text-[13px] uppercase tracking-wider font-semibold text-white/90 drop-shadow-sm">
-            {stayCount} curated stays
-          </span>
+          {stayCount > 0 ? (
+            <span className="text-[13px] uppercase tracking-wider font-semibold text-white/90 drop-shadow-sm">
+              {stayCount} {stayCount === 1 ? "stay" : "stays"} available
+            </span>
+          ) : (
+            <span className="text-[13px] uppercase tracking-wider font-semibold text-white/85 drop-shadow-sm">
+              {state}
+            </span>
+          )}
         </div>
 
         <div className="space-y-2.5">
@@ -57,8 +63,15 @@ export default function DestinationTile({
           <p className="text-white/95 text-[15px] sm:text-[16px] max-w-md hidden sm:block leading-[1.55] drop-shadow-sm">
             {tagline}
           </p>
-          <div className="pt-2 text-xs sm:text-[13.5px] text-white/90 font-medium tracking-wide drop-shadow-sm">
-            {neighborhoods.join(" · ")}
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+            {neighborhoods.length > 0 && (
+              <span className="text-xs sm:text-[13.5px] text-white/90 font-medium tracking-wide drop-shadow-sm">
+                {neighborhoods.join(" · ")}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-white underline underline-offset-4 group-hover:translate-x-0.5 transition-transform">
+              Explore {name} &rarr;
+            </span>
           </div>
         </div>
       </div>

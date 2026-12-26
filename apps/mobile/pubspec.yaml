@@ -1,7 +1,7 @@
 name: ile_mobile
 description: Ilé mobile app — guest marketplace wired to the same Fastify APIs as web.
 publish_to: "none"
-version: 1.0.0+1
+version: 1.0.8+11
 
 environment:
   sdk: ^3.12.2
@@ -22,7 +22,9 @@ dependencies:
   firebase_messaging: ^17.0.1
   flutter_secure_storage: ^11.2.0
   image_picker: ^1.1.2
+  path_provider: ^2.1.5
   webview_flutter: ^4.14.1
+  audioplayers: ^6.1.0
 
 dev_dependencies:
   flutter_test:
@@ -33,7 +35,9 @@ flutter:
 
   assets:
     - assets/images/
+    - assets/images/brand/
     - assets/icons/
+    - assets/sounds/
 
   fonts:
     - family: DM Serif Display

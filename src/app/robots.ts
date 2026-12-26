@@ -13,6 +13,7 @@ export default function robots(): MetadataRoute.Robots {
           "/host/onboarding/",
           "/profile/",
           "/messages/",
+          "/notifications/",
           "/trips/",
           "/login",
           "/signup",

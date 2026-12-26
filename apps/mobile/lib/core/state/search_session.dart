@@ -9,6 +9,9 @@ class SearchSession extends ChangeNotifier {
   String? checkIn;
   String? checkOut;
   int guests = 2;
+  /// True only after the guest explicitly sets occupancy. Default browse must
+  /// not hide 1-guest listings behind an implicit 2-adult filter.
+  bool guestsExplicitlySet = false;
   String? propertyType;
   int? bedrooms;
   int? bathrooms;
@@ -118,9 +121,16 @@ class SearchSession extends ChangeNotifier {
 
   /// Guest count only — never use listing [maxGuests] as the booked count.
   /// Pass [maxCapacity] from the listing to clamp selection, not substitute it.
-  void setGuests(int value, {int? maxCapacity}) {
+  void setGuests(int value, {int? maxCapacity, bool explicit = true}) {
     final int upper = (maxCapacity ?? 16).clamp(1, 16);
     guests = value.clamp(1, upper);
+    if (explicit) guestsExplicitlySet = true;
+    notifyListeners();
+  }
+
+  void clearGuestsFilter() {
+    guests = 2;
+    guestsExplicitlySet = false;
     notifyListeners();
   }
 
@@ -196,7 +206,7 @@ class SearchSession extends ChangeNotifier {
       if (lng != null) 'lng': '$lng',
       'checkIn': ?checkIn,
       'checkOut': ?checkOut,
-      'guests': '$guests',
+      if (guestsExplicitlySet) 'guests': '$guests',
       'type': ?propertyType,
       if (bedrooms != null) 'bedrooms': '$bedrooms',
       if (minPrice != null) 'minPrice': '$minPrice',
@@ -214,7 +224,10 @@ class SearchSession extends ChangeNotifier {
     lng = double.tryParse(params['lng'] ?? '') ?? lng;
     checkIn = params['checkIn'] ?? checkIn;
     checkOut = params['checkOut'] ?? checkOut;
-    guests = int.tryParse(params['guests'] ?? '') ?? guests;
+    if (params['guests'] != null && params['guests']!.isNotEmpty) {
+      guests = int.tryParse(params['guests']!) ?? guests;
+      guestsExplicitlySet = true;
+    }
     propertyType = params['type'] ?? propertyType;
     bedrooms = int.tryParse(params['bedrooms'] ?? '') ?? bedrooms;
     minPrice = int.tryParse(params['minPrice'] ?? '') ?? minPrice;

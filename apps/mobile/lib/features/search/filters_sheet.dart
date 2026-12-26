@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -63,9 +62,9 @@ class _FiltersSheetState extends State<FiltersSheet> {
   late String _sort;
 
   static const double _maxPrice = 500000;
-  static const Color _bgWarmAlabaster = Color(0xFFFAF8F5);
+  static const Color _bgWarmAlabaster = Color(0xFFFAFAF8);
   static const Color _cardSurface = Color(0xFFFFFFFF);
-  static const Color _brandEmerald = Color(0xFF073B2E);
+  static const Color _brandEmerald = Color(0xFF0B5D45);
   static const Color _inkMuted = Color(0xFF6E6B64);
   static const Color _inkDark = Color(0xFF141917);
 
@@ -73,7 +72,7 @@ class _FiltersSheetState extends State<FiltersSheet> {
     _SortOption(id: 'relevance', label: 'Recommended'),
     _SortOption(id: 'price_asc', label: 'Price: Low to High'),
     _SortOption(id: 'price_desc', label: 'Price: High to Low'),
-    _SortOption(id: 'rating', label: 'Top Rated ★'),
+    _SortOption(id: 'rating', label: 'Top Rated'),
   ];
 
   static const List<_AmenityBento> _bentoAmenities = <_AmenityBento>[
@@ -485,7 +484,7 @@ class _FiltersHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: const BoxDecoration(
-        color: Color(0xFFFAF8F5),
+        color: Color(0xFFFAFAF8),
         border: Border(
           bottom: BorderSide(color: Color(0xFFEAE4D7)),
         ),
@@ -572,7 +571,7 @@ class _FiltersHeader extends StatelessWidget {
                             style: AppTypography.supporting.copyWith(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: const Color(0xFF073B2E),
+                              color: const Color(0xFF0B5D45),
                             ),
                           ),
                         ),
@@ -612,7 +611,7 @@ class _FiltersFooter extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: Color(0x0F073B2E),
+            color: Color(0x0F0B5D45),
             blurRadius: 24,
             offset: Offset(0, -8),
           ),
@@ -646,7 +645,7 @@ class _FiltersFooter extends StatelessWidget {
                 button: true,
                 label: 'Show stays',
                 child: Material(
-                  color: const Color(0xFF073B2E),
+                  color: const Color(0xFF0B5D45),
                   borderRadius: AppRadius.pillAll,
                   child: InkWell(
                     onTap: onShow,
@@ -693,7 +692,7 @@ class _SortPill extends StatelessWidget {
       selected: selected,
       label: label,
       child: Material(
-        color: selected ? const Color(0xFF073B2E) : const Color(0xFFFFFFFF),
+        color: selected ? const Color(0xFF0B5D45) : const Color(0xFFFFFFFF),
         borderRadius: AppRadius.pillAll,
         child: InkWell(
           onTap: onTap,
@@ -706,12 +705,12 @@ class _SortPill extends StatelessWidget {
               borderRadius: AppRadius.pillAll,
               border: Border.all(
                 color: selected
-                    ? const Color(0xFF073B2E)
+                    ? const Color(0xFF0B5D45)
                     : const Color(0xFFE6E2D8),
               ),
             ),
             child: Text(
-              selected && label == 'Recommended' ? '✓ $label' : label,
+              label,
               style: AppTypography.supporting.copyWith(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -756,7 +755,7 @@ class _SegmentedCount extends StatelessWidget {
             Expanded(
               child: Material(
                 color: value == _options[i].value
-                    ? const Color(0xFF073B2E)
+                    ? const Color(0xFF0B5D45)
                     : const Color(0xFFFFFFFF),
                 borderRadius: BorderRadius.circular(12),
                 child: InkWell(
@@ -768,7 +767,7 @@ class _SegmentedCount extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: value == _options[i].value
-                            ? const Color(0xFF073B2E)
+                            ? const Color(0xFF0B5D45)
                             : const Color(0xFFE6E2D8),
                       ),
                     ),
@@ -927,7 +926,7 @@ class _EditorialRangeThumbShape extends RangeSliderThumbShape {
     canvas.drawCircle(center, radius, fillPaint);
 
     final Paint borderPaint = Paint()
-      ..color = const Color(0xFF073B2E)
+      ..color = const Color(0xFF0B5D45)
       ..strokeWidth = 2.0
       ..style = PaintingStyle.stroke;
     canvas.drawCircle(center, radius, borderPaint);
@@ -967,7 +966,7 @@ class _AmenityTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: selected
-                    ? const Color(0xFF073B2E)
+                    ? const Color(0xFF0B5D45)
                     : const Color(0xFFE6E2D8),
                 width: selected ? 1.5 : 1,
               ),
@@ -982,7 +981,7 @@ class _AmenityTile extends StatelessWidget {
                       icon,
                       size: 22,
                       color: selected
-                          ? const Color(0xFF073B2E)
+                          ? const Color(0xFF0B5D45)
                           : const Color(0xFF6E6B64),
                     ),
                     const SizedBox(height: 8),
@@ -1015,7 +1014,7 @@ class _AmenityTile extends StatelessWidget {
                     child: Icon(
                       Icons.check_circle_rounded,
                       size: 18,
-                      color: Color(0xFF073B2E),
+                      color: Color(0xFF0B5D45),
                     ),
                   ),
               ],

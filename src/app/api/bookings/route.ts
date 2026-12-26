@@ -35,8 +35,18 @@ export async function POST(req: NextRequest) {
     const result = await bookingsService.createBooking(body, session || undefined);
     return NextResponse.json(presentGuestCreateResult(result), { status: 201 });
   } catch (err: any) {
+    if (err?.name === "ZodError" && Array.isArray(err.issues)) {
+      const msg = err.issues.map((i: any) => i.message).join("; ");
+      return NextResponse.json(
+        { error: msg || "Invalid booking details", code: "VALIDATION_ERROR", issues: err.issues },
+        { status: 400 }
+      );
+    }
     return NextResponse.json(
-      { error: err.message || "Failed to create booking" },
+      {
+        error: err.message || "Failed to create booking",
+        code: err.code || undefined,
+      },
       { status: err.statusCode || 400 }
     );
   }

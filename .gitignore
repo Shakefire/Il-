@@ -68,3 +68,13 @@ apps/mobile/cors_proxy.js
 .data/
 public/uploads/
 .neon
+
+.env.sandbox
+.env.sandbox.*
+
+
+# Android release signing (never commit)
+apps/mobile/android/key.properties
+*.jks
+*.keystore
+

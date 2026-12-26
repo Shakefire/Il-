@@ -29,7 +29,37 @@ export interface Review {
   location: string;
   date: string;
   rating: number;
+  title?: string;
   comment: string;
+  cleanlinessRating?: number | null;
+  accuracyRating?: number | null;
+  locationRating?: number | null;
+  valueRating?: number | null;
+  communicationRating?: number | null;
+  infrastructureRating?: number | null;
+  hostResponse?: string | null;
+  hostRespondedAt?: string | null;
+}
+
+export interface PropertyThingsToKnow {
+  checkInAfter?: string;
+  checkOutBefore?: string;
+  checkInMethod?: string;
+  maxOvernightGuests?: number;
+  petsAllowed?: boolean;
+  smokingAllowed?: boolean;
+  partiesAllowed?: boolean;
+  quietHours?: string;
+  customRules?: string[];
+  cancellationPolicy?: string;
+  safetyAndPower?: {
+    hasSolarInverter?: boolean;
+    hasBackupGenerator?: boolean;
+    hasExteriorCCTV?: boolean;
+    hasSmokeAlarm?: boolean;
+    hasArmedEstateSecurity?: boolean;
+    powerScheduleNote?: string;
+  };
 }
 
 export interface Property {
@@ -48,9 +78,12 @@ export interface Property {
   verified: boolean;
   bedrooms: number;
   bathrooms: number;
+  beds?: number;
   maxGuests: number;
+  spaceType?: string;
   /** Host-configured minimum stay; backend enforces on create. */
   minimumNights?: number;
+  thingsToKnow?: PropertyThingsToKnow | null;
   images: string[];
   coverImage: string;
   propertyType: "Serviced Apartment" | "Private Residence" | "Penthouse" | "Garden Villa";
@@ -68,6 +101,8 @@ export interface Property {
   reviews: Review[];
   featured?: boolean;
   isReserved?: boolean;
+  /** Unpaid PENDING_HOST / PAYMENT_PENDING hold covering today — blocks purchase, not confirmed */
+  isTemporarilyHeld?: boolean;
   distanceKm?: number;
   status?: string;
 }

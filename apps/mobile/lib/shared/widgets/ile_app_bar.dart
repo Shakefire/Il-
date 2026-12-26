@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../app/app_colors.dart';
 import '../../app/app_spacing.dart';
 import '../../app/app_typography.dart';
+import '../../core/constants/app_assets.dart';
 import '../../core/constants/app_strings.dart';
 
 /// Charcoal sticky-style app bar with optional Ilé wordmark.
@@ -44,10 +45,12 @@ class IleAppBar extends StatelessWidget implements PreferredSizeWidget {
       leading: leading,
       actions: actions,
       title: showBrand
-          ? const IleBrandMark(onDark: true)
+          ? IleBrandMark(onDark: backgroundColor == AppColors.charcoal)
           : (title != null
               ? Text(
                   title!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppTypography.screenTitle.copyWith(
                     fontSize: 20,
                     color: foregroundColor,
@@ -87,21 +90,26 @@ class IleBrandMark extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              width: fontSize + 4,
+              height: fontSize + 4,
+              color: Colors.white,
+              padding: const EdgeInsets.all(2),
+              child: Image.asset(
+                AppAssets.brandLogo,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
           Text(
             AppStrings.brandName,
             style: AppTypography.wordmark.copyWith(
               fontSize: fontSize,
               color: onDark ? AppColors.onDark : AppColors.foreground,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Container(
-            width: 8,
-            height: 8,
-            margin: const EdgeInsets.only(top: 4),
-            decoration: const BoxDecoration(
-              color: AppColors.emerald,
-              shape: BoxShape.circle,
             ),
           ),
         ],

@@ -263,6 +263,7 @@ export default function OnboardingStatusPage() {
           authorityDocType: data.authorityDocType,
           authorityDocUrl: data.authorityDocUrl,
           bankName: editBank.bankName,
+          bankCode: (editBank as any).bankCode || data.bankCode || undefined,
           bankAccountNumber: editBank.bankAccountNumber,
           bankAccountName: editBank.bankAccountName,
         });

@@ -38,6 +38,10 @@ export function getDb(): DbClient {
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 20000,
     });
+    // Prevent unhandled error crashes when idle pool clients are terminated by Neon/remote pooler
+    pgPool.on("error", (err) => {
+      console.warn("⚠️ [DB] Unexpected error on idle PostgreSQL client (auto-recovering):", err.message);
+    });
     dbInstance = drizzlePg(pgPool, { schema }) as unknown as DbClient;
     return dbInstance;
   }

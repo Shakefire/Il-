@@ -10,6 +10,7 @@ class GuestFlowError {
 
   static GuestFlowError from(Object error, {String surface = 'generic'}) {
     final int? status = error is ApiException ? error.statusCode : null;
+    final String? code = error is ApiException ? error.code : null;
     final String raw = error is ApiException ? error.message : error.toString();
     final String lower = raw.toLowerCase();
 
@@ -19,11 +20,48 @@ class GuestFlowError {
         message: 'Check your connection and try again.',
       );
     }
-    if (status == 401 || status == 403 || lower.contains('sign in')) {
-      return const GuestFlowError(
-        title: 'Authentication required',
-        message:
-            'Sign in to continue. Public stays stay browsable without an account.',
+    // 401 only — not authenticated / expired session. Do NOT treat 403 as sign-in.
+    if (status == 401 ||
+        code == 'AUTH_REQUIRED' ||
+        code == 'SESSION_INVALID' ||
+        (status == null &&
+            (lower.contains('unauthorized') ||
+                lower.contains('please log in') ||
+                (lower.contains('sign in') &&
+                    !lower.contains('verification') &&
+                    !lower.contains('forbidden'))))) {
+      final bool expired = code == 'SESSION_INVALID' ||
+          lower.contains('expired') ||
+          lower.contains('session');
+      return GuestFlowError(
+        title: expired ? 'Session expired' : 'Sign in required',
+        message: expired
+            ? 'Your session expired. Sign in again to continue your booking or host tasks.'
+            : 'Sign in to continue. Public stays stay browsable without an account.',
+      );
+    }
+    if (status == 403 || code == 'FORBIDDEN' || lower.contains('forbidden')) {
+      return GuestFlowError(
+        title: _forbiddenTitle(lower),
+        message: raw.isEmpty
+            ? 'You are signed in but do not have permission for this booking, listing, or host action.'
+            : raw,
+      );
+    }
+    if (status == 404 || code == 'NOT_FOUND') {
+      return GuestFlowError(
+        title: 'Not found',
+        message: raw.isEmpty
+            ? 'We could not find that booking, listing, or notification.'
+            : raw,
+      );
+    }
+    if (status == 409 || code == 'CONFLICT') {
+      return GuestFlowError(
+        title: 'Cannot update right now',
+        message: raw.isEmpty
+            ? 'That booking or listing cannot be updated in its current state.'
+            : raw,
       );
     }
     if (lower.contains('guest count') ||
@@ -114,5 +152,25 @@ class GuestFlowError {
         lower.contains('timeout') ||
         lower.contains('connection refused') ||
         lower.contains('connection reset');
+  }
+
+  /// Classify authenticated-but-restricted (403) without sending users to login.
+  static String _forbiddenTitle(String lower) {
+    if (lower.contains('reject') ||
+        lower.contains('needs more info') ||
+        lower.contains('more information')) {
+      return 'Verification needs attention';
+    }
+    if (lower.contains('under review') ||
+        lower.contains('await') ||
+        lower.contains('pending') ||
+        lower.contains('must be approved') ||
+        lower.contains('verification')) {
+      return 'Verification required';
+    }
+    if (lower.contains('suspend')) {
+      return 'Listing unavailable';
+    }
+    return 'Permission denied';
   }
 }

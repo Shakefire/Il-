@@ -23,7 +23,7 @@ export const PHASE2_LEDGER_ACCOUNTS = [
     name: "Platform Commission Funds",
     type: "ASSET",
     description:
-      "Reconcilable commission cash. The only account that may fund an admin guest refund.",
+      "Ilé-funded components only (commission slice / absorbed gateway fees). Not the sole source for accommodation refunds.",
   },
   {
     id: "acc_1050",
@@ -253,6 +253,17 @@ export class LedgerService {
       entries,
     });
 
+    // Customer-borne Paystack fee: clear 2030 escrow against 1010 so 2030 does not accumulate.
+    // Net effect: Paystack clearing holds merchandise; fee leaves as provider retention.
+    // 5010 is used only when Ilé absorbs a non-recoverable fee (e.g. REF-B).
+    if (paystackFeeAmount > 0) {
+      await this.clearCustomerBornePaystackFee(tx, {
+        paymentRef,
+        feeAmount: paystackFeeAmount,
+        createdById,
+      });
+    }
+
     // Schedule Payout (Held until check-in + payoutHoldHours)
     let scheduledDate: Date | null = null;
     try {
@@ -300,6 +311,46 @@ export class LedgerService {
       payoutId,
       alreadyRecorded: false as const,
     };
+  }
+
+  /**
+   * Clear customer-borne Paystack fee from 2030 escrow into 1010 clearing reduction.
+   * Idempotent per payment reference. Does not touch 5010 or 1040.
+   */
+  static async clearCustomerBornePaystackFee(
+    tx: any,
+    params: {
+      paymentRef: string;
+      feeAmount: number;
+      createdById?: string | null;
+    }
+  ) {
+    const feeAmount = Math.max(0, Math.round(params.feeAmount));
+    if (feeAmount <= 0) return { alreadyRecorded: true as const, journalId: null };
+    const clearingRef = `${params.paymentRef}:fee_clear`;
+    const existing = await tx
+      .select({ id: schema.ledgerJournals.id })
+      .from(schema.ledgerJournals)
+      .where(
+        and(
+          eq(schema.ledgerJournals.reference, clearingRef),
+          eq(schema.ledgerJournals.eventType, "FEE_CLEARING")
+        )
+      )
+      .limit(1);
+    if (existing.length > 0) {
+      return { alreadyRecorded: true as const, journalId: existing[0].id };
+    }
+    return this.postJournalEntry(tx, {
+      reference: clearingRef,
+      eventType: "FEE_CLEARING",
+      narration: `Clear customer-borne Paystack fee ₦${feeAmount.toLocaleString()} for ${params.paymentRef}`,
+      createdById: params.createdById || null,
+      entries: [
+        { accountCode: ACCOUNT_CODES.PAYSTACK_FEE_ESCROW, entryType: "DEBIT", amount: feeAmount },
+        { accountCode: ACCOUNT_CODES.PAYSTACK_CLEARING, entryType: "CREDIT", amount: feeAmount },
+      ],
+    });
   }
 
   /**

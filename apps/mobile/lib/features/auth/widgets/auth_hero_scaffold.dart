@@ -168,6 +168,32 @@ class AuthHeroScaffold extends StatelessWidget {
                                               CrossAxisAlignment.start,
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: 6,
+                                              ),
+                                              child: ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                                child: Image.asset(
+                                                  AppAssets.brandLogo,
+                                                  height: 36,
+                                                  width: 36,
+                                                  fit: BoxFit.contain,
+                                                  errorBuilder: (
+                                                    BuildContext context,
+                                                    Object error,
+                                                    StackTrace? stackTrace,
+                                                  ) {
+                                                    return Text(
+                                                      AppStrings.brandName,
+                                                      style: AppTypography
+                                                          .Auth.overlayHeading,
+                                                    );
+                                                  },
+                                                ),
+                                              ),
+                                            ),
                                             Text(
                                               AppStrings.authGreeting,
                                               style: AppTypography

@@ -5,6 +5,8 @@
 **Audience:** Core Engineers, Solutions Architects, Financial Controllers & Auditors  
 **File Location:** `docs/finance/README.md`
 
+> **Locked plan + implementation:** [`FINANCIAL_IMPLEMENTATION_SPEC.md`](./FINANCIAL_IMPLEMENTATION_SPEC.md). F0.5 sandbox evidence: [`evidence/f0.5/`](./evidence/f0.5/). Ops recon: [`OPS_RECONCILIATION.md`](./OPS_RECONCILIATION.md). Post-impl remediation: [`POST_IMPLEMENTATION_REMEDIATION_REPORT.md`](./POST_IMPLEMENTATION_REMEDIATION_REPORT.md). F5 staging acceptance: [`F5_STAGING_ACCEPTANCE_REPORT.md`](./F5_STAGING_ACCEPTANCE_REPORT.md) · evidence [`evidence/f5/`](./evidence/f5/). Production cutover (human-only): [`PRODUCTION_CUTOVER_CHECKLIST.md`](./PRODUCTION_CUTOVER_CHECKLIST.md). After F1 cutover: initialize amount = merchandise (Acc+Ilé); Paystack customer fee ON; actual fees from verify/webhook. Refunds use REF-A/B/C; account **1040** funds Ilé slices only. Sections below that still describe app gross-up / 1040-sole refunds are **historical** for pre-cutover behaviour.
+
 ---
 
 ## Table of Contents

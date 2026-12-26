@@ -245,11 +245,11 @@ class _BookingsScreenState extends State<BookingsScreen> {
                     color: AppColors.emerald,
                     onRefresh: _load,
                     child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(
+                      padding: EdgeInsets.fromLTRB(
                         AppSpacing.screenHorizontal,
                         0,
                         AppSpacing.screenHorizontal,
-                        120,
+                        EditorialLayout.dockClearance(context) + 24,
                       ),
                       itemCount: _filtered.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 12),

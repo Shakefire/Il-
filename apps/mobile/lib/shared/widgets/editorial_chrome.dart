@@ -12,6 +12,7 @@ import '../../app/app_spacing.dart';
 import '../../app/app_typography.dart';
 import '../../core/constants/app_routes.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/media_url.dart';
 import 'ile_button.dart';
 import 'ile_circular_back_button.dart';
 
@@ -135,11 +136,12 @@ class EditorialImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (url.isEmpty) {
+    final String resolved = resolveMediaUrl(url);
+    if (resolved.isEmpty) {
       return const EditorialShimmer(showMark: true);
     }
     return CachedNetworkImage(
-      imageUrl: url,
+      imageUrl: resolved,
       fit: BoxFit.cover,
       fadeInDuration: EditorialLayout.reduceMotion(context)
           ? Duration.zero
@@ -307,7 +309,7 @@ class TopNavBar extends StatelessWidget implements PreferredSizeWidget {
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: DecoratedBox(
           decoration: const BoxDecoration(
-            color: Color(0xE0FAF8F5),
+            color: Color(0xE0FAFAF8),
             border: Border(
               bottom: BorderSide(color: EditorialColors.headerRule),
             ),
@@ -320,13 +322,15 @@ class TopNavBar extends StatelessWidget implements PreferredSizeWidget {
                 alignment: Alignment.center,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 108),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: explorePill ? 92 : 56,
+                    ),
                     child: Text(
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      style: AppTypography.screenTitle,
+                      style: AppTypography.screenTitle.copyWith(fontSize: 19),
                     ),
                   ),
                   Positioned(

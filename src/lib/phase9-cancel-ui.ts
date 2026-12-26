@@ -21,19 +21,19 @@ export function guestRefundStatusMessage(refund: RefundLike | null | undefined):
   if (!refund?.status) return null
   switch (refund.status) {
     case "REQUESTED":
-      return "Refund request pending admin review. Your stay stays confirmed until resolved."
+      return "Your refund request is pending admin review. Your booking stays confirmed until resolved."
     case "APPROVED":
-      return "Refund approved — admin is processing the Paystack refund."
+      return "Your refund has been approved and is being processed."
     case "REJECTED":
-      return "Refund request was declined by Ilé admin. Contact support if you need help."
+      return "Your refund request wasn't approved. Contact support@ilestays.ng if you need help."
     case "PROCESSED":
-      return "Refund processed. Funds return via Paystack to your original payment method."
+      return "Your refund has been processed to your original payment method."
     default:
-      return `Refund status: ${refund.status}`
+      return "Refund update available in your booking details."
   }
 }
 
 /** Host-facing note — no guest fee schedule invented for host cancel. */
 export function hostCancelDeferredNotice(): string {
-  return "Host cancel after confirmation / post-check-in cancel fee schedules are Deferred — admin refund tools remain available for existing REQUESTED→PROCESSED path."
+  return "Post-confirmation host cancellation fee schedules are deferred. Contact Ilé support if you need help with a confirmed booking."
 }

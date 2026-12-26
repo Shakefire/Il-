@@ -1,4 +1,4 @@
-import { pgTable, varchar, timestamp, integer, text } from "drizzle-orm/pg-core";
+import { pgTable, varchar, timestamp, integer, text, jsonb } from "drizzle-orm/pg-core";
 import { users } from "./users";
 import { bookings } from "./bookings";
 
@@ -77,6 +77,10 @@ export const payouts = pgTable("payouts", {
   transferFailureReason: text("transfer_failure_reason"),
   receiptUrl: text("receipt_url"),
   notes: text("notes"),
+  /** FREEZE-1: unpaid entitlement frozen during open refund/cancel. */
+  frozenReason: varchar("frozen_reason", { length: 80 }),
+  frozenAt: timestamp("frozen_at", { withTimezone: true }),
+  frozenByRefundId: varchar("frozen_by_refund_id", { length: 100 }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -90,15 +94,28 @@ export const refunds = pgTable("refunds", {
     .references(() => users.id, { onDelete: "set null" }),
   grossPaid: integer("gross_paid").notNull(),
   nonRefundableProcessingFee: integer("non_refundable_processing_fee").notNull(),
-  refundableAmount: integer("refundable_amount").notNull(), // accommodationSubtotal
+  refundableAmount: integer("refundable_amount").notNull(),
   currency: varchar("currency", { length: 10 }).notNull().default("NGN"),
-  status: varchar("status", { length: 30 }).notNull().default("REQUESTED"), // 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'PROCESSED'
+  status: varchar("status", { length: 30 }).notNull().default("REQUESTED"), // 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'PROCESSED' | 'SUCCESSFUL' | ...
+  refundMethod: varchar("refund_method", { length: 10 }),
+  refundPercent: integer("refund_percent"),
+  calculationBase: integer("calculation_base"),
+  policyName: varchar("policy_name", { length: 40 }),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  checkInAt: varchar("check_in_at", { length: 10 }),
+  hostRecoveryAmount: integer("host_recovery_amount").default(0),
+  ileAbsorbedAmount: integer("ile_absorbed_amount").default(0),
+  providerRefundAmount: integer("provider_refund_amount").default(0),
   approvedAt: timestamp("approved_at", { withTimezone: true }),
   approvedBy: varchar("approved_by", { length: 100 }).references(() => users.id, { onDelete: "set null" }),
   processedAt: timestamp("processed_at", { withTimezone: true }),
   paystackRefundId: text("paystack_refund_id"),
   reason: text("reason"),
   adminNotes: text("admin_notes"),
+  /** F5: structured immutable calc snapshot — not admin_notes. */
+  calculationSnapshot: jsonb("calculation_snapshot"),
+  calculationSnapshotToken: varchar("calculation_snapshot_token", { length: 64 }),
+  calculationSnapshotAt: timestamp("calculation_snapshot_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

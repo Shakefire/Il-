@@ -21,8 +21,8 @@ void main() {
     });
 
     test('color tokens match brand.md hex values', () {
-      expect(AppColors.background.toARGB32(), 0xFFFAF8F5);
-      expect(EditorialColors.brand.toARGB32(), 0xFF073B2E);
+      expect(AppColors.background.toARGB32(), 0xFFFAFAF8);
+      expect(EditorialColors.brand.toARGB32(), 0xFF0B5D45);
       expect(EditorialColors.gold.toARGB32(), 0xFFD4AF37);
       expect(AppColors.emerald.toARGB32(), 0xFF0B5D45);
       expect(AppColors.charcoal.toARGB32(), 0xFF1A1A1A);

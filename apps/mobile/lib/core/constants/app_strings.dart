@@ -4,12 +4,13 @@ abstract final class AppStrings {
   static const String brandTagline =
       'Boutique stays & architectural havens in Nigeria';
 
-  // Welcome
-  static const String welcomeHeadline = 'Ilé';
+  // Welcome — Option 1 first-screen auth gate
+  static const String welcomeHeadline = 'Find a place to call home.';
   static const String welcomeSupporting =
-      'Boutique stays across Abuja, Lagos, and Nigeria — power-ready homes you can trust.';
+      'Discover comfortable stays, apartments and homes.';
   static const String getStarted = 'Sign in';
-  static const String continueAsGuest = 'Browse stays';
+  static const String continueAsGuest = 'Browse apartments →';
+  static const String browseApartments = 'Browse apartments →';
 
   // Auth shared
   static const String authGreeting = 'Welcome back';

@@ -14,6 +14,7 @@ import 'package:ile_mobile/core/constants/app_strings.dart';
 import 'package:ile_mobile/core/state/search_session.dart';
 import 'package:ile_mobile/core/state/session_store.dart';
 import 'package:ile_mobile/core/state/wishlist_store.dart';
+import 'package:ile_mobile/core/state/notification_inbox_store.dart';
 import 'package:ile_mobile/features/auth/login_screen.dart';
 import 'package:ile_mobile/features/auth/otp_verification_screen.dart';
 import 'package:ile_mobile/features/auth/register_screen.dart';
@@ -71,6 +72,9 @@ Widget _app(GoRouter router, {required IleApi api, ApiClient? client}) {
       ),
       ChangeNotifierProvider<WishlistStore>(
         create: (_) => WishlistStore(),
+      ),
+      ChangeNotifierProvider<NotificationInboxStore>(
+        create: (_) => NotificationInboxStore(api),
       ),
     ],
     child: MaterialApp.router(

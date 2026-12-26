@@ -27,16 +27,11 @@ import LocationAutocomplete, { SelectedLocation } from "@/components/LocationAut
 import StepMotion from "@/components/onboarding/StepMotion";
 import { formatNaira } from "@/lib/utils";
 import { api } from "@/lib/api";
+import { getAuthHeaders, classifyAuthError } from "@/lib/auth-headers";
+import { APARTMENT_TYPES, apartmentTypeDescription } from "@/lib/apartment-types";
+import { formatStructuredAddress, looksLikeCoordinates } from "@/lib/location-normalizer";
 
-const PROPERTY_TYPES = [
-  "Apartment",
-  "House",
-  "Villa",
-  "Serviced Apartment",
-  "Studio",
-  "Hotel",
-  "Guest House",
-];
+const PROPERTY_TYPE_OPTIONS = APARTMENT_TYPES;
 
 const SPACE_TYPES = ["Entire place", "Private room", "Shared room"];
 
@@ -74,7 +69,7 @@ export default function BecomeAHostPage() {
   const [title, setTitle] = useState("");
   const [tagline, setTagline] = useState("");
   const [description, setDescription] = useState("");
-  const [propertyType, setPropertyType] = useState("Apartment");
+  const [propertyType, setPropertyType] = useState("MINI_FLAT");
   const [spaceType, setSpaceType] = useState("Entire place");
 
   // Location State
@@ -83,6 +78,10 @@ export default function BecomeAHostPage() {
   const [unitNumber, setUnitNumber] = useState("");
   const [accessGateCode, setAccessGateCode] = useState("");
   const [checkInInstructions, setCheckInInstructions] = useState("");
+  const [checkInTime, setCheckInTime] = useState("2:00 PM");
+  const [checkOutTime, setCheckOutTime] = useState("11:00 AM");
+  const [pendingUploads, setPendingUploads] = useState(0);
+  const [failedUploads, setFailedUploads] = useState(0);
 
   // Space Details State
   const [bedrooms, setBedrooms] = useState(1);
@@ -164,9 +163,15 @@ export default function BecomeAHostPage() {
       latitude: selectedLocation?.latitude || 9.0765,
       longitude: selectedLocation?.longitude || 7.3986,
       exactAddress: exactAddress || "To be confirmed",
-      unitNumber: unitNumber || undefined,
+      unitNumber: unitNumber.trim() || undefined,
       accessGateCode: accessGateCode || undefined,
       checkInInstructions: checkInInstructions || undefined,
+      checkInTime,
+      checkOutTime,
+      thingsToKnow: {
+        checkInAfter: checkInTime,
+        checkOutBefore: checkOutTime,
+      },
       bedrooms,
       bathrooms,
       beds,
@@ -182,15 +187,18 @@ export default function BecomeAHostPage() {
 
     try {
       if (!propertyId) {
-        // Create initial draft
+        // Create initial draft — always send Bearer + cookie
         const res = await fetch("/api/host/properties", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: getAuthHeaders({ "Content-Type": "application/json" }),
           credentials: "include",
           body: JSON.stringify(draftData),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to save draft.");
+        if (!res.ok) {
+          const classified = classifyAuthError(res.status, data.error || "Failed to save draft.");
+          throw new Error(classified.message);
+        }
         setPropertyId(data.id);
         await refreshUser(); // upgrades user role to host if needed
         return data.id;
@@ -198,12 +206,15 @@ export default function BecomeAHostPage() {
         // Update existing draft
         const res = await fetch(`/api/host/properties/${propertyId}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: getAuthHeaders({ "Content-Type": "application/json" }),
           credentials: "include",
           body: JSON.stringify(draftData),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to update draft.");
+        if (!res.ok) {
+          const classified = classifyAuthError(res.status, data.error || "Failed to update draft.");
+          throw new Error(classified.message);
+        }
         return propertyId;
       }
     } catch (err: any) {
@@ -229,51 +240,98 @@ export default function BecomeAHostPage() {
     );
   };
 
+  const compressImageFile = async (file: File): Promise<string> => {
+    if (!file.type.startsWith("image/") || file.type === "image/gif") {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.onerror = () => reject(new Error("Failed to read file"));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    const bitmap = await createImageBitmap(file);
+    const maxEdge = 2400;
+    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close();
+      throw new Error("Could not prepare image for upload");
+    }
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    return canvas.toDataURL("image/jpeg", 0.82);
+  };
+
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    setUploadingImage(true);
     setSaveError(null);
+    const fileList = Array.from(files);
+    e.target.value = "";
 
-    const file = files[0];
-    if (file.size > 15 * 1024 * 1024) {
-      setSaveError(`File size (${(file.size / (1024 * 1024)).toFixed(1)}MB) exceeds the 15MB limit.`);
-      setUploadingImage(false);
-      return;
-    }
+    // Non-blocking: enqueue uploads without freezing the form
+    setPendingUploads((n) => n + fileList.length);
+    setUploadingImage(true);
 
-    const reader = new FileReader();
+    void (async () => {
+      for (const file of fileList) {
+        try {
+          if (file.size > 15 * 1024 * 1024) {
+            setFailedUploads((n) => n + 1);
+            setSaveError(
+              `File size (${(file.size / (1024 * 1024)).toFixed(1)}MB) exceeds the 15MB limit.`
+            );
+            continue;
+          }
 
-    reader.onloadend = async () => {
-      try {
-        const base64Data = reader.result as string;
-        const res = await fetch("/api/uploads", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({
-            image: base64Data,
-            mimeType: file.type,
-            propertyId: propertyId || undefined,
-            folder: "properties",
-          }),
-        });
+          const base64Data = file.type.startsWith("video/")
+            ? await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(reader.result as string);
+                reader.onerror = () => reject(new Error("Failed to read video"));
+                reader.readAsDataURL(file);
+              })
+            : await compressImageFile(file);
 
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Upload failed.");
+          const res = await fetch("/api/uploads", {
+            method: "POST",
+            headers: getAuthHeaders({ "Content-Type": "application/json" }),
+            credentials: "include",
+            body: JSON.stringify({
+              image: base64Data,
+              mimeType: file.type.startsWith("image/") ? "image/jpeg" : file.type,
+              propertyId: propertyId || undefined,
+              folder: "properties",
+            }),
+          });
 
-        if (data.url) {
-          setImages((prev) => [...prev, data.url]);
+          const data = await res.json();
+          if (!res.ok) {
+            const classified = classifyAuthError(res.status, data.error || "Upload failed.");
+            throw new Error(classified.message);
+          }
+
+          if (data.url) {
+            setImages((prev) => [...prev, data.url]);
+          } else {
+            setFailedUploads((n) => n + 1);
+          }
+        } catch (err: any) {
+          setFailedUploads((n) => n + 1);
+          setSaveError(err.message || "Failed to upload media.");
+        } finally {
+          setPendingUploads((n) => Math.max(0, n - 1));
         }
-      } catch (err: any) {
-        setSaveError(err.message || "Failed to upload image.");
-      } finally {
-        setUploadingImage(false);
       }
-    };
-
-    reader.readAsDataURL(file);
+      setUploadingImage(false);
+    })();
   };
 
   const removeImage = async (idx: number) => {
@@ -287,7 +345,7 @@ export default function BecomeAHostPage() {
         if (storageKey) {
           await fetch("/api/uploads", {
             method: "DELETE",
-            headers: { "Content-Type": "application/json" },
+            headers: getAuthHeaders({ "Content-Type": "application/json" }),
             credentials: "include",
             body: JSON.stringify({
               storageKey,
@@ -307,12 +365,57 @@ export default function BecomeAHostPage() {
     setIsSaving(true);
 
     try {
+      const clientMissing: string[] = []
+      if (!title.trim() || title.trim().length < 3 || title === "Untitled Listing") {
+        clientMissing.push("Property title (at least 3 characters)")
+      }
+      if (!description.trim() || description.trim().length < 15) {
+        clientMissing.push("Property description (at least 15 characters)")
+      }
+      if (!propertyType) {
+        clientMissing.push("Property type")
+      }
+      if (!selectedLocation?.city || !selectedLocation?.neighborhood) {
+        clientMissing.push("City and neighborhood location")
+      }
+      if (!selectedLocation?.latitude || !selectedLocation?.longitude) {
+        clientMissing.push("Geographic coordinates")
+      }
+      if (!exactAddress.trim() || exactAddress.trim().length < 5 || looksLikeCoordinates(exactAddress)) {
+        clientMissing.push("Exact private address (for confirmed guests)")
+      }
+      if (!unitNumber.trim()) {
+        clientMissing.push("Unit / flat number (required for guest arrival)")
+      }
+      if (!checkInTime.trim()) {
+        clientMissing.push("Check-in time")
+      }
+      if (!checkOutTime.trim()) {
+        clientMissing.push("Check-out time")
+      }
+      if (!pricePerNight || pricePerNight <= 0) {
+        clientMissing.push("Price per night (must be greater than ₦0)")
+      }
+      if (pendingUploads > 0) {
+        clientMissing.push("All media uploads must finish before publishing")
+      }
+      if (images.length === 0) {
+        clientMissing.push("At least one property photo")
+      }
+      if (clientMissing.length > 0) {
+        setMissingFields(clientMissing)
+        throw new Error("Please complete all required fields before publishing your listing.")
+      }
+      if (failedUploads > 0 && images.length === 0) {
+        throw new Error("Required media uploads failed. Re-upload photos before publishing.");
+      }
+
       const activeId = propertyId || (await saveDraft());
       if (!activeId) throw new Error("Please save property details first.");
 
       const res = await fetch(`/api/host/properties/${activeId}/submit`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
         credentials: "include",
       });
 
@@ -321,7 +424,11 @@ export default function BecomeAHostPage() {
         if (data.missingFields && Array.isArray(data.missingFields)) {
           setMissingFields(data.missingFields);
         }
-        throw new Error(data.error || "Submission failed. Please complete all required sections.");
+        const classified = classifyAuthError(
+          res.status,
+          data.error || "Submission failed. Please complete all required sections."
+        );
+        throw new Error(classified.message);
       }
 
       setSubmittedSlug(data.property?.slug || null);
@@ -336,30 +443,29 @@ export default function BecomeAHostPage() {
 
   if (isLoading || !isAuthenticated || checkingVerification) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center bg-[#FAFAF8]">
-        <div className="w-8 h-8 rounded-full border-2 border-[#0B5D45] border-t-transparent animate-spin" />
+      <div className="min-h-[70vh] flex items-center justify-center ile-section-atmosphere">
+        <div className="w-8 h-8 rounded-md border-2 border-[#0B5D45] border-t-transparent animate-spin" />
       </div>
     );
   }
 
-  // Verification Gate for non-admin hosts
+  // Verification Gate for non-admin hosts (backend createProperty requires isVerified or APPROVED)
   const isApprovedHost =
     user?.role === "admin" ||
-    user?.role === "host" ||
     Boolean(hostProfile?.isVerified) ||
     hostProfile?.verificationStatus === "APPROVED";
 
   if (!isApprovedHost) {
     const status = hostProfile?.verificationStatus || "NOT_STARTED";
     return (
-      <div className="min-h-[80vh] flex items-center justify-center bg-[#FAFAF8] py-12 px-4 sm:px-6">
-        <div className="max-w-lg w-full bg-white border border-[#E7E5E0] rounded-2xl p-8 shadow-sm space-y-6 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-[#0B5D45] border border-emerald-200 flex items-center justify-center mx-auto">
+      <div className="min-h-[80vh] flex items-center justify-center ile-section-atmosphere py-12 px-4 sm:px-6">
+        <div className="max-w-lg w-full bg-white border border-[#E7E5E0] rounded-[10px] p-8 shadow-ile-xs space-y-6 text-center">
+          <div className="w-16 h-16 rounded-[10px] bg-emerald-50 text-[#0B5D45] border border-emerald-200 flex items-center justify-center mx-auto">
             <Building2 size={32} />
           </div>
 
           <div className="space-y-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 text-xs font-semibold uppercase tracking-wider">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-amber-50 text-amber-800 text-xs font-semibold uppercase tracking-wider">
               Verification Required
             </span>
             <h2 className="text-2xl font-bold font-display text-[#171717]">
@@ -391,7 +497,7 @@ export default function BecomeAHostPage() {
               <div className="flex flex-col gap-2.5">
                 <Link
                   href="/host/dashboard"
-                  className="w-full py-3 px-4 rounded-xl bg-[#065F46] text-white hover:bg-[#044E39] active:scale-[0.99] text-sm font-semibold transition-all shadow-xs text-center"
+                  className="w-full py-3 px-4 rounded-xl bg-[#0B5D45] text-white hover:bg-[#044E39] active:scale-[0.99] text-sm font-semibold transition-all shadow-xs text-center"
                 >
                   Go to Host Dashboard
                 </Link>
@@ -413,7 +519,7 @@ export default function BecomeAHostPage() {
               <div className="flex flex-col gap-2.5">
                 <Link
                   href="/host/onboarding"
-                  className="w-full py-3 px-4 rounded-xl bg-[#065F46] text-white hover:bg-[#044E39] active:scale-[0.99] text-sm font-semibold transition-all shadow-xs text-center"
+                  className="w-full py-3 px-4 rounded-xl bg-[#0B5D45] text-white hover:bg-[#044E39] active:scale-[0.99] text-sm font-semibold transition-all shadow-xs text-center"
                 >
                   {status === "ACTION_REQUIRED" || status === "REJECTED"
                     ? "Update Host Documents & Resubmit →"
@@ -436,10 +542,10 @@ export default function BecomeAHostPage() {
   // ─── Welcome / Get Started Screen (Step 0) ─────────────────────────────────
   if (step === 0) {
     return (
-      <div className="min-h-screen bg-[#FAFAF8] py-12 px-4 sm:px-6 lg:px-8">
+      <div className="min-h-screen ile-section-atmosphere py-12 px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl mx-auto space-y-10">
           <div className="text-center space-y-4">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EDF3F0] text-[#0B5D45] text-xs font-semibold uppercase tracking-wider">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#EDF3F0] text-[#0B5D45] text-xs font-semibold uppercase tracking-wider">
               <Sparkles size={14} />
               <span>Host Onboarding</span>
             </span>
@@ -453,7 +559,7 @@ export default function BecomeAHostPage() {
 
           {/* Benefits Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-            <div className="bg-white border border-[#E7E5E0] rounded-2xl p-6 shadow-sm space-y-2">
+            <div className="bg-white border border-[#E7E5E0] rounded-[10px] p-6 shadow-ile-xs space-y-2">
               <div className="w-10 h-10 rounded-xl bg-[#EDF3F0] text-[#0B5D45] flex items-center justify-center font-bold">
                 1
               </div>
@@ -463,7 +569,7 @@ export default function BecomeAHostPage() {
               </p>
             </div>
 
-            <div className="bg-white border border-[#E7E5E0] rounded-2xl p-6 shadow-sm space-y-2">
+            <div className="bg-white border border-[#E7E5E0] rounded-[10px] p-6 shadow-ile-xs space-y-2">
               <div className="w-10 h-10 rounded-xl bg-[#EDF3F0] text-[#0B5D45] flex items-center justify-center font-bold">
                 2
               </div>
@@ -473,7 +579,7 @@ export default function BecomeAHostPage() {
               </p>
             </div>
 
-            <div className="bg-white border border-[#E7E5E0] rounded-2xl p-6 shadow-sm space-y-2">
+            <div className="bg-white border border-[#E7E5E0] rounded-[10px] p-6 shadow-ile-xs space-y-2">
               <div className="w-10 h-10 rounded-xl bg-[#EDF3F0] text-[#0B5D45] flex items-center justify-center font-bold">
                 3
               </div>
@@ -488,7 +594,7 @@ export default function BecomeAHostPage() {
             <button
               type="button"
               onClick={() => setStep(1)}
-              className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-[#065F46] text-white hover:bg-[#044E39] active:scale-[0.99] text-[15px] font-semibold transition-all shadow-md hover:shadow-lg"
+              className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-[#0B5D45] text-white hover:bg-[#044E39] active:scale-[0.99] text-[15px] font-semibold transition-all shadow-ile-xs hover:shadow-lg"
             >
               <span>Get started</span>
               <ChevronRight size={18} />
@@ -502,9 +608,9 @@ export default function BecomeAHostPage() {
   // ─── Post-Submission Success Screen ─────────────────────────────────────────
   if (isSubmitted) {
     return (
-      <div className="min-h-screen bg-[#FAFAF8] py-16 px-4 flex items-center justify-center">
-        <div className="bg-white border border-[#E7E5E0] rounded-2xl max-w-md w-full p-8 text-center space-y-5 shadow-sm">
-          <div className="w-16 h-16 rounded-full bg-[#EDF3F0] text-[#065F46] flex items-center justify-center mx-auto">
+      <div className="min-h-screen ile-section-atmosphere py-16 px-4 flex items-center justify-center">
+        <div className="bg-white border border-[#E7E5E0] rounded-[10px] max-w-md w-full p-8 text-center space-y-5 shadow-ile-xs">
+          <div className="w-16 h-16 rounded-md bg-[#EDF3F0] text-[#0B5D45] flex items-center justify-center mx-auto">
             <CheckCircle2 size={32} />
           </div>
           <h2 className="text-2xl font-bold font-display text-[#171717]">
@@ -517,7 +623,7 @@ export default function BecomeAHostPage() {
             {submittedSlug && (
               <Link
                 href={`/stay/${submittedSlug}`}
-                className="flex-1 py-3 rounded-xl bg-[#065F46] text-white hover:bg-[#044E39] active:scale-[0.99] text-sm font-semibold transition-all shadow-sm text-center block"
+                className="flex-1 py-3 rounded-xl bg-[#0B5D45] text-white hover:bg-[#044E39] active:scale-[0.99] text-sm font-semibold transition-all shadow-ile-xs text-center block"
               >
                 View Live Stay →
               </Link>
@@ -527,7 +633,7 @@ export default function BecomeAHostPage() {
               className={`flex-1 py-3 rounded-xl text-sm font-semibold transition-all text-center block ${
                 submittedSlug
                   ? "border border-[#D1D5DB] hover:border-[#9CA3AF] bg-white text-stone-700 hover:bg-stone-50"
-                  : "bg-[#065F46] text-white hover:bg-[#044E39] shadow-sm"
+                  : "bg-[#0B5D45] text-white hover:bg-[#044E39] shadow-ile-xs"
               }`}
             >
               Go to Host Dashboard
@@ -540,14 +646,14 @@ export default function BecomeAHostPage() {
 
   // ─── Multi-Step Wizard Flow (Steps 1 to 7) ───────────────────────────────────
   return (
-    <div className="min-h-screen bg-[#FAFAF8] py-8 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen ile-section-atmosphere py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-2xl mx-auto space-y-6">
         {/* Progress Header */}
-        <div className="bg-white border border-[#E7E5E0] rounded-2xl p-5 shadow-sm space-y-3">
+        <div className="bg-white border border-[#E7E5E0] rounded-[10px] p-5 shadow-ile-xs space-y-3">
           <div className="flex items-center justify-between text-xs font-semibold text-[#8B8B86]">
             <span>STEP {step} OF 7</span>
             {isSaving ? (
-              <span className="text-[#065F46] flex items-center gap-1">
+              <span className="text-[#0B5D45] flex items-center gap-1">
                 <Loader2 size={12} className="animate-spin" /> Saving draft...
               </span>
             ) : propertyId ? (
@@ -556,9 +662,9 @@ export default function BecomeAHostPage() {
           </div>
 
           {/* Progress Bar */}
-          <div className="w-full h-2 bg-[#F0EFEB] rounded-full overflow-hidden">
+          <div className="w-full h-2 bg-[#F0EFEB] rounded-md overflow-hidden">
             <div
-              className="h-full bg-[#065F46] transition-all duration-300 rounded-full"
+              className="h-full bg-[#0B5D45] transition-all duration-300 rounded-md"
               style={{ width: `${(step / 7) * 100}%` }}
             />
           </div>
@@ -582,7 +688,7 @@ export default function BecomeAHostPage() {
         )}
 
         {/* Step Contents */}
-        <div className="bg-white border border-[#E7E5E0] rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
+        <div className="bg-white border border-[#E7E5E0] rounded-[10px] p-6 sm:p-8 shadow-ile-xs space-y-6">
           <StepMotion key={step}>
           {/* ── STEP 1: Property Basics ── */}
           {step === 1 && (
@@ -624,19 +730,25 @@ export default function BecomeAHostPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wider text-[#6B6B67] mb-1.5">
-                      Property Type *
+                      Apartment Type *
                     </label>
                     <select
                       value={propertyType}
                       onChange={(e) => setPropertyType(e.target.value)}
                       className="w-full px-3.5 py-3 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] focus:border-[#065F46] focus:ring-2 focus:ring-[#065F46]/15 bg-white text-[15px] outline-none transition-all"
+                      aria-label="Apartment type"
                     >
-                      {PROPERTY_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
+                      {PROPERTY_TYPE_OPTIONS.map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
                         </option>
                       ))}
                     </select>
+                    {apartmentTypeDescription(propertyType) ? (
+                      <p className="mt-1.5 text-xs text-[#6B6B67] leading-relaxed">
+                        {apartmentTypeDescription(propertyType)}
+                      </p>
+                    ) : null}
                   </div>
 
                   <div>
@@ -692,13 +804,23 @@ export default function BecomeAHostPage() {
                   <LocationAutocomplete
                     placeholder="e.g. Maitama, Wuse 2, Nicon Luxury, Lekki..."
                     initialValue={selectedLocation?.name || ""}
-                    onSelect={(loc) => setSelectedLocation(loc)}
+                    required
+                    onSelect={(loc) => {
+                      setSelectedLocation(loc)
+                      const readable = formatStructuredAddress(loc)
+                      if (!exactAddress.trim() || /^-?\d/.test(exactAddress.trim())) {
+                        setExactAddress(readable)
+                      }
+                    }}
                   />
                   {selectedLocation && (
-                    <div className="mt-2 p-3 bg-[#EDF3F0] rounded-xl text-xs text-[#065F46] flex items-center gap-2">
+                    <div className="mt-2 p-3 bg-[#EDF3F0] rounded-xl text-xs text-[#0B5D45] flex items-center gap-2">
                       <CheckCircle2 size={16} className="shrink-0" />
                       <span>
-                        Resolved: <strong>{selectedLocation.name}</strong> ({selectedLocation.city}, {selectedLocation.state}) · Lat: {selectedLocation.latitude.toFixed(4)}, Lng: {selectedLocation.longitude.toFixed(4)}
+                        Resolved:{" "}
+                        <strong>{formatStructuredAddress(selectedLocation)}</strong>
+                        {" · "}
+                        coordinates stored separately for maps
                       </span>
                     </div>
                   )}
@@ -722,6 +844,8 @@ export default function BecomeAHostPage() {
                         value={exactAddress}
                         onChange={(e) => setExactAddress(e.target.value)}
                         placeholder="e.g. Plot 412, Crescent Court, Off Ahmadu Bello Way"
+                        required
+                        aria-required="true"
                         className="w-full px-4 py-2.5 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] focus:border-[#065F46] focus:ring-2 focus:ring-[#065F46]/15 text-sm outline-none transition-all"
                       />
                     </div>
@@ -729,13 +853,15 @@ export default function BecomeAHostPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-xs font-semibold uppercase tracking-wider text-[#6B6B67] mb-1">
-                          Unit / Flat Number
+                          Unit / Flat Number *
                         </label>
                         <input
                           type="text"
                           value={unitNumber}
                           onChange={(e) => setUnitNumber(e.target.value)}
                           placeholder="e.g. Apt 3B"
+                          required
+                          aria-required="true"
                           className="w-full px-4 py-2.5 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] focus:border-[#065F46] focus:ring-2 focus:ring-[#065F46]/15 text-sm outline-none transition-all"
                         />
                       </div>
@@ -749,6 +875,39 @@ export default function BecomeAHostPage() {
                           value={accessGateCode}
                           onChange={(e) => setAccessGateCode(e.target.value)}
                           placeholder="e.g. GATE-7740"
+                          className="w-full px-4 py-2.5 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] focus:border-[#065F46] focus:ring-2 focus:ring-[#065F46]/15 text-sm outline-none transition-all"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold uppercase tracking-wider text-[#6B6B67] mb-1">
+                          Check-in time *
+                        </label>
+                        <input
+                          type="text"
+                          value={checkInTime}
+                          onChange={(e) => setCheckInTime(e.target.value)}
+                          placeholder="e.g. 2:00 PM"
+                          aria-label="Check-in time"
+                          required
+                          aria-required="true"
+                          className="w-full px-4 py-2.5 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] focus:border-[#065F46] focus:ring-2 focus:ring-[#065F46]/15 text-sm outline-none transition-all"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold uppercase tracking-wider text-[#6B6B67] mb-1">
+                          Check-out time *
+                        </label>
+                        <input
+                          type="text"
+                          value={checkOutTime}
+                          onChange={(e) => setCheckOutTime(e.target.value)}
+                          placeholder="e.g. 11:00 AM"
+                          aria-label="Check-out time"
+                          required
+                          aria-required="true"
                           className="w-full px-4 py-2.5 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] focus:border-[#065F46] focus:ring-2 focus:ring-[#065F46]/15 text-sm outline-none transition-all"
                         />
                       </div>
@@ -793,7 +952,7 @@ export default function BecomeAHostPage() {
                     <button
                       type="button"
                       onClick={() => setMaxGuests((g) => Math.max(1, g - 1))}
-                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-[#FAFAF8] flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
+                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-background flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
                     >
                       <Minus size={15} />
                     </button>
@@ -801,7 +960,7 @@ export default function BecomeAHostPage() {
                     <button
                       type="button"
                       onClick={() => setMaxGuests((g) => Math.min(20, g + 1))}
-                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-[#FAFAF8] flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
+                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-background flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
                     >
                       <Plus size={15} />
                     </button>
@@ -818,7 +977,7 @@ export default function BecomeAHostPage() {
                     <button
                       type="button"
                       onClick={() => setBedrooms((b) => Math.max(1, b - 1))}
-                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-[#FAFAF8] flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
+                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-background flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
                     >
                       <Minus size={15} />
                     </button>
@@ -826,7 +985,7 @@ export default function BecomeAHostPage() {
                     <button
                       type="button"
                       onClick={() => setBedrooms((b) => Math.min(10, b + 1))}
-                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-[#FAFAF8] flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
+                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-background flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
                     >
                       <Plus size={15} />
                     </button>
@@ -843,7 +1002,7 @@ export default function BecomeAHostPage() {
                     <button
                       type="button"
                       onClick={() => setBeds((b) => Math.max(1, b - 1))}
-                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-[#FAFAF8] flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
+                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-background flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
                     >
                       <Minus size={15} />
                     </button>
@@ -851,7 +1010,7 @@ export default function BecomeAHostPage() {
                     <button
                       type="button"
                       onClick={() => setBeds((b) => Math.min(15, b + 1))}
-                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-[#FAFAF8] flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
+                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-background flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
                     >
                       <Plus size={15} />
                     </button>
@@ -868,7 +1027,7 @@ export default function BecomeAHostPage() {
                     <button
                       type="button"
                       onClick={() => setBathrooms((b) => Math.max(1, b - 0.5))}
-                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-[#FAFAF8] flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
+                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-background flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
                     >
                       <Minus size={15} />
                     </button>
@@ -876,7 +1035,7 @@ export default function BecomeAHostPage() {
                     <button
                       type="button"
                       onClick={() => setBathrooms((b) => Math.min(10, b + 0.5))}
-                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-[#FAFAF8] flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
+                      className="w-9 h-9 rounded-xl border border-[#D1D5DB] hover:border-[#9CA3AF] bg-background flex items-center justify-center font-bold text-base hover:bg-neutral-100 active:scale-95 transition-all"
                     >
                       <Plus size={15} />
                     </button>
@@ -906,7 +1065,7 @@ export default function BecomeAHostPage() {
                       onClick={() => toggleAmenity(name)}
                       className={`text-left p-3.5 rounded-xl border transition-all flex items-center justify-between active:scale-[0.99] cursor-pointer ${
                         isSelected
-                          ? "bg-[#EDF3F0] border-[#065F46] text-[#065F46] font-semibold"
+                          ? "bg-[#EDF3F0] border-[#065F46] text-[#0B5D45] font-semibold"
                           : "bg-white border-[#D1D5DB] text-[#171717] hover:border-[#9CA3AF]"
                       }`}
                     >
@@ -914,7 +1073,7 @@ export default function BecomeAHostPage() {
                       <div
                         className={`w-5 h-5 rounded-md flex items-center justify-center border transition-colors ${
                           isSelected
-                            ? "bg-[#065F46] border-[#065F46] text-white"
+                            ? "bg-[#0B5D45] border-[#065F46] text-white"
                             : "border-[#D1D5DB]"
                         }`}
                       >
@@ -938,7 +1097,7 @@ export default function BecomeAHostPage() {
               </div>
 
               {/* Upload Input */}
-              <div className="border-2 border-dashed border-[#D1D5DB] hover:border-[#065F46] hover:bg-[#EDF3F0]/20 rounded-2xl p-6 sm:p-8 text-center transition-all cursor-pointer">
+              <div className="border-2 border-dashed border-[#D1D5DB] hover:border-[#065F46] hover:bg-[#EDF3F0]/20 rounded-[10px] p-6 sm:p-8 text-center transition-all cursor-pointer">
                 <input
                   type="file"
                   id="image-upload"
@@ -951,7 +1110,7 @@ export default function BecomeAHostPage() {
                   htmlFor="image-upload"
                   className="cursor-pointer flex flex-col items-center justify-center space-y-2"
                 >
-                  <div className="w-12 h-12 rounded-xl bg-[#EDF3F0] text-[#065F46] flex items-center justify-center">
+                  <div className="w-12 h-12 rounded-xl bg-[#EDF3F0] text-[#0B5D45] flex items-center justify-center">
                     {uploadingImage ? (
                       <Loader2 size={24} className="animate-spin" />
                     ) : (
@@ -975,14 +1134,14 @@ export default function BecomeAHostPage() {
                     >
                       <Image src={url} alt={`Listing ${idx + 1}`} fill className="object-cover" />
                       {idx === 0 && (
-                        <span className="absolute bottom-2 left-2 bg-[#065F46] text-white text-[10px] font-bold px-2 py-0.5 rounded shadow">
+                        <span className="absolute bottom-2 left-2 bg-[#0B5D45] text-white text-[10px] font-bold px-2 py-0.5 rounded shadow">
                           Cover
                         </span>
                       )}
                       <button
                         type="button"
                         onClick={() => removeImage(idx)}
-                        className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/60 text-white hover:bg-black active:scale-95 transition-all cursor-pointer"
+                        className="absolute top-1.5 right-1.5 p-1 rounded-md bg-black/60 text-white hover:bg-black active:scale-95 transition-all cursor-pointer"
                       >
                         <X size={12} />
                       </button>
@@ -1103,7 +1262,9 @@ export default function BecomeAHostPage() {
                 <div className="pt-3 space-y-1">
                   <span className="text-xs uppercase font-semibold text-[#8B8B86]">Location</span>
                   <p className="font-semibold text-[#171717]">
-                    {selectedLocation ? selectedLocation.displayName : "No location selected yet"}
+                    {selectedLocation
+                      ? formatStructuredAddress(selectedLocation)
+                      : "No location selected yet"}
                   </p>
                   <p className="text-xs text-[#6B6B67]">
                     Private address: {exactAddress || "Not entered"}
@@ -1112,7 +1273,7 @@ export default function BecomeAHostPage() {
 
                 <div className="pt-3 space-y-1">
                   <span className="text-xs uppercase font-semibold text-[#8B8B86]">Pricing &amp; Payout</span>
-                  <p className="text-base font-bold text-[#065F46]">
+                  <p className="text-base font-bold text-[#0B5D45]">
                     {formatNaira(Math.round(pricePerNight * 1.10))} / night <span className="text-xs font-normal text-[#6B6B67]">(Guest Rate)</span>
                   </p>
                   <p className="text-xs text-[#6B6B67]">
@@ -1128,7 +1289,7 @@ export default function BecomeAHostPage() {
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-[#EDF3F0] text-xs text-[#065F46] flex items-start gap-2.5">
+              <div className="p-4 rounded-xl bg-[#EDF3F0] text-xs text-[#0B5D45] flex items-start gap-2.5">
                 <CheckCircle2 size={18} className="shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
                   As a verified host partner, submitting this listing publishes it directly to <strong>PUBLISHED</strong> and makes it live in search results immediately without routine admin review.
@@ -1169,7 +1330,7 @@ export default function BecomeAHostPage() {
                 type="button"
                 onClick={handleNextStep}
                 disabled={isSaving}
-                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-[#065F46] text-white hover:bg-[#044E39] active:scale-[0.99] text-sm font-semibold transition-all shadow-sm cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-[#0B5D45] text-white hover:bg-[#044E39] active:scale-[0.99] text-sm font-semibold transition-all shadow-ile-xs cursor-pointer"
               >
                 <span>Continue</span>
                 <ChevronRight size={16} />
@@ -1179,7 +1340,7 @@ export default function BecomeAHostPage() {
                 type="button"
                 onClick={handleSubmitForReview}
                 disabled={isSaving}
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#065F46] text-white hover:bg-[#044E39] active:scale-[0.99] text-sm font-semibold transition-all shadow-sm cursor-pointer"
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#0B5D45] text-white hover:bg-[#044E39] active:scale-[0.99] text-sm font-semibold transition-all shadow-ile-xs cursor-pointer"
               >
                 {isSaving ? (
                   <>

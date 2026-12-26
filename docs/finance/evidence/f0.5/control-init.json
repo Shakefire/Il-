@@ -1,0 +1,27 @@
+{
+  "request": {
+    "email": "f05.control@example.com",
+    "amount": 11177700,
+    "currency": "NGN",
+    "reference": "ile_f05_control_grossup_on_1795974276483",
+    "callback_url": "https://localhost/paystack/callback",
+    "metadata": {
+      "f05_case": "control_grossup_on",
+      "merchandise_naira": 110000,
+      "app_gross_up": true,
+      "fee_estimate": 1777
+    }
+  },
+  "response": {
+    "httpStatus": 200,
+    "json": {
+      "status": true,
+      "message": "Authorization URL created",
+      "data": {
+        "authorization_url": "https://checkout.paystack.com/16551fqdqqbmypj",
+        "access_code": "16551fqdqqbmypj",
+        "reference": "ile_f05_control_grossup_on_1795974276483"
+      }
+    }
+  }
+}

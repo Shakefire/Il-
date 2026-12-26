@@ -1,27 +1,23 @@
 import 'amenity.dart';
 
 class IleThingsToKnow {
+  /// Honest empty defaults — do not invent check-in times, solar, CCTV, or house rules.
   const IleThingsToKnow({
-    this.checkInAfter = '2:00 PM',
-    this.checkOutBefore = '12:00 PM',
-    this.checkInMethod = 'Smart lock',
+    this.checkInAfter = '',
+    this.checkOutBefore = '',
+    this.checkInMethod = '',
     this.maxOvernightGuests,
     this.petsAllowed = false,
     this.smokingAllowed = false,
     this.partiesAllowed = false,
-    this.quietHours = '10:00 PM - 7:00 AM',
-    this.customRules = const <String>[
-      'Visitor gate pass requires 2hr notice',
-      'No commercial photography without prior approval',
-      'Keep air conditioners off when stepping out of the apartment',
-    ],
-    this.hasSolarInverter = true,
-    this.hasBackupGenerator = true,
-    this.hasExteriorCCTV = true,
-    this.hasSmokeAlarm = true,
-    this.hasArmedEstateSecurity = true,
-    this.powerScheduleNote =
-        'Continuous 24/7 power supply with automatic inverter switchover during grid cuts.',
+    this.quietHours = '',
+    this.customRules = const <String>[],
+    this.hasSolarInverter = false,
+    this.hasBackupGenerator = false,
+    this.hasExteriorCCTV = false,
+    this.hasSmokeAlarm = false,
+    this.hasArmedEstateSecurity = false,
+    this.powerScheduleNote = '',
     this.cautionFeeNgn = 0,
     this.cancellationPolicy = 'FLEXIBLE_48H',
   });
@@ -52,8 +48,7 @@ class IleThingsToKnow {
     if (json == null) {
       return IleThingsToKnow(
         maxOvernightGuests: fallbackMaxGuests,
-        powerScheduleNote: fallbackPowerNote ??
-            'Continuous 24/7 power supply with automatic inverter switchover during grid cuts.',
+        powerScheduleNote: fallbackPowerNote ?? '',
       );
     }
     final dynamic sp = json['safetyAndPower'];
@@ -64,30 +59,24 @@ class IleThingsToKnow {
         (json['customRules'] as List<dynamic>?) ?? <dynamic>[];
 
     return IleThingsToKnow(
-      checkInAfter: (json['checkInAfter'] as String?) ?? '2:00 PM',
-      checkOutBefore: (json['checkOutBefore'] as String?) ?? '12:00 PM',
-      checkInMethod: (json['checkInMethod'] as String?) ?? 'Smart lock',
+      checkInAfter: (json['checkInAfter'] as String?) ?? '',
+      checkOutBefore: (json['checkOutBefore'] as String?) ?? '',
+      checkInMethod: (json['checkInMethod'] as String?) ?? '',
       maxOvernightGuests:
           (json['maxOvernightGuests'] as num?)?.toInt() ?? fallbackMaxGuests,
       petsAllowed: json['petsAllowed'] == true,
       smokingAllowed: json['smokingAllowed'] == true,
       partiesAllowed: json['partiesAllowed'] == true,
-      quietHours: (json['quietHours'] as String?) ?? '10:00 PM - 7:00 AM',
-      customRules: rawRules.isNotEmpty
-          ? rawRules.map((dynamic r) => r.toString()).toList()
-          : const <String>[
-              'Visitor gate pass requires 2hr notice',
-              'No commercial photography without prior approval',
-              'Keep air conditioners off when stepping out of the apartment',
-            ],
-      hasSolarInverter: safety['hasSolarInverter'] != false,
-      hasBackupGenerator: safety['hasBackupGenerator'] != false,
-      hasExteriorCCTV: safety['hasExteriorCCTV'] != false,
-      hasSmokeAlarm: safety['hasSmokeAlarm'] != false,
-      hasArmedEstateSecurity: safety['hasArmedEstateSecurity'] != false,
+      quietHours: (json['quietHours'] as String?) ?? '',
+      customRules: rawRules.map((dynamic r) => r.toString()).toList(),
+      hasSolarInverter: safety['hasSolarInverter'] == true,
+      hasBackupGenerator: safety['hasBackupGenerator'] == true,
+      hasExteriorCCTV: safety['hasExteriorCCTV'] == true,
+      hasSmokeAlarm: safety['hasSmokeAlarm'] == true,
+      hasArmedEstateSecurity: safety['hasArmedEstateSecurity'] == true,
       powerScheduleNote: (safety['powerScheduleNote'] as String?) ??
           fallbackPowerNote ??
-          'Continuous 24/7 power supply with automatic inverter switchover during grid cuts.',
+          '',
       cautionFeeNgn: (json['cautionFeeNgn'] as num?)?.toInt() ?? 0,
       cancellationPolicy:
           (json['cancellationPolicy'] as String?) ?? 'FLEXIBLE_48H',
@@ -223,14 +212,14 @@ class IleProperty {
     return IleProperty(
       id: (json['id'] as String?) ?? '',
       slug: (json['slug'] as String?) ?? (json['id'] as String?) ?? '',
-      title: (json['title'] as String?) ?? 'Stay',
+      title: (json['title'] as String?) ?? '',
       tagline: (json['tagline'] as String?) ?? '',
       description: (json['description'] as String?) ?? '',
       propertyType: (json['propertyType'] as String?) ?? '',
       bedrooms: (json['bedrooms'] as num?)?.toInt() ?? 0,
       bathrooms: (json['bathrooms'] as num?)?.toInt() ?? 0,
       beds: (json['beds'] as num?)?.toInt() ?? 0,
-      maxGuests: (json['maxGuests'] as num?)?.toInt() ?? 1,
+      maxGuests: (json['maxGuests'] as num?)?.toInt() ?? 0,
       pricePerNight: (json['pricePerNight'] as num?)?.toInt() ?? 0,
       currency: (json['currency'] as String?) ?? 'NGN',
       city: (json['city'] as String?) ?? '',
@@ -262,7 +251,7 @@ class IleProperty {
       longitude: coords is Map
           ? (coords['lng'] as num?)?.toDouble() ?? 0
           : (json['longitude'] as num?)?.toDouble() ?? 0,
-      hostName: (host['name'] as String?) ?? 'Host',
+      hostName: (host['name'] as String?) ?? '',
       hostAvatar: (host['avatar'] as String?) ?? '',
       distanceKm: (json['distanceKm'] as num?)?.toDouble(),
       isReserved: json['isReserved'] == true,
@@ -271,9 +260,12 @@ class IleProperty {
       ),
       minimumNights: (json['minimumNights'] as num?)?.toInt() ?? 1,
       thingsToKnow: IleThingsToKnow.fromJson(
-        json['thingsToKnow'] is Map ? Map<String, dynamic>.from(json['thingsToKnow'] as Map) : null,
-        fallbackMaxGuests: (json['maxGuests'] as num?)?.toInt() ?? 2,
-        fallbackPowerNote: infra['power'] ?? (json['powerDescription'] as String?),
+        json['thingsToKnow'] is Map
+            ? Map<String, dynamic>.from(json['thingsToKnow'] as Map)
+            : null,
+        fallbackMaxGuests: (json['maxGuests'] as num?)?.toInt(),
+        fallbackPowerNote:
+            infra['power'] ?? (json['powerDescription'] as String?),
       ),
     );
   }

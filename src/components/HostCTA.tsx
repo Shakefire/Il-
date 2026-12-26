@@ -19,23 +19,29 @@ export default function HostCTA() {
         <div className="relative overflow-hidden rounded-[18px] bg-[#24483A] text-white">
           <div className="grid grid-cols-1 lg:grid-cols-12 items-center">
             {/* Left Copy */}
-            <div className="lg:col-span-7 p-8 sm:p-14 lg:p-16 space-y-6">
+            <div className="lg:col-span-7 p-8 sm:p-14 lg:p-16 space-y-5">
               <span className="text-[13px] uppercase tracking-wider font-semibold text-white/70">
                 Hosting with Ilé
               </span>
               <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-normal leading-[1.08] tracking-tight">
-                Have a beautiful space?
+                Your property deserves the right guests.
               </h2>
-              <p className="text-white/80 text-[17px] sm:text-[19px] leading-relaxed max-w-lg font-light">
-                Partner with Ilé to host verified stays with guaranteed 24/7 power, high-speed fiber internet, and premium guest hospitality.
+              <p className="text-white/85 text-[17px] sm:text-[18px] leading-relaxed max-w-lg font-light">
+                Have an apartment you&apos;d love to share with guests? Partner with Ilé and reach people looking for a comfortable place to stay.
               </p>
-              <div className="pt-2">
+              <div className="pt-2 flex flex-wrap items-center gap-4">
                 <Link
-                  href={isAuthenticated ? "/host/dashboard" : "/signup"}
+                  href={isAuthenticated ? "/become-a-host" : "/signup"}
                   className="inline-flex items-center gap-2 bg-white text-[#171717] px-6 py-3.5 rounded-xl font-medium text-[15px] hover:bg-[#FAFAF8] transition-colors"
                 >
-                  <span>{isAuthenticated ? "Go to Host Dashboard" : "Partner as Host"}</span>
+                  <span>List Your Property</span>
                   <ArrowUpRight size={17} />
+                </Link>
+                <Link
+                  href="/support"
+                  className="text-[14px] text-white/80 hover:text-white underline underline-offset-4 transition-colors"
+                >
+                  Have questions? We&apos;re here to help.
                 </Link>
               </div>
             </div>

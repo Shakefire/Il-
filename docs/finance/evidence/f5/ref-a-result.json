@@ -1,0 +1,241 @@
+{
+  "label": "REF-A",
+  "method": "A",
+  "percent": 50,
+  "bookingReference": "F5-A-79342510",
+  "paymentReference": "ile_f5_A_1795979342510_chg",
+  "providerTransactionId": 6812573970,
+  "originalGuestPayment": 111776,
+  "accommodation": 100000,
+  "ileFee": 10000,
+  "paystackFee": 1776,
+  "merchandise": 110000,
+  "calculatedRefund": 55000,
+  "hostRecovery": 55000,
+  "ileContribution": 0,
+  "account1040Role": "ILE_SLICE_ONLY",
+  "providerRefundRequest": {
+    "transaction": "ile_f5_A_1795979342510_chg",
+    "amount": 5500000,
+    "currency": "NGN",
+    "customer_note": "F5 REF-A staging refund",
+    "merchant_note": "Ilé F5 A percent=50"
+  },
+  "providerRefundHttp": 200,
+  "providerRefundBody": {
+    "status": true,
+    "message": "Refund has been queued for processing",
+    "data": {
+      "integration": 2047012,
+      "transaction": {
+        "id": 6812573970,
+        "domain": "test",
+        "reference": "ile_f5_A_1795979342510_chg",
+        "receipt_number": null,
+        "amount": 11177665,
+        "gateway_response_code": null,
+        "response_code": null,
+        "paid_at": "2026-11-29T19:09:06.000Z",
+        "channel": "card",
+        "currency": "NGN",
+        "metadata": "{}",
+        "authorization": {
+          "exp_month": null,
+          "exp_year": null,
+          "account_name": null,
+          "receiver_bank_account_number": null,
+          "receiver_bank": null
+        },
+        "customer": {
+          "international_format_phone": null
+        },
+        "plan": {},
+        "subaccount": {
+          "currency": null,
+          "is_verified": false
+        },
+        "split": {},
+        "order_id": null,
+        "paidAt": "2026-11-29T19:09:06.000Z",
+        "requested_amount": 11177665,
+        "pos_transaction_data": null,
+        "source": null,
+        "fees_breakdown": null,
+        "connect": null
+      },
+      "id": 19383910,
+      "domain": "test",
+      "currency": "NGN",
+      "amount": 5500000,
+      "status": "pending",
+      "expected_at": "2026-12-08T19:09:12.352Z",
+      "channel": "test",
+      "refunded_by": "bislynig",
+      "customer_note": "F5 REF-A staging refund",
+      "merchant_note": "Ilé F5 A percent=50",
+      "deducted_amount": 0,
+      "fully_deducted": false,
+      "reason": "PENDING",
+      "customer": null,
+      "initiated_by": "bislynig",
+      "reference": "01a228b6-1920-7299-a0c6-df52b470c344",
+      "session_id": null
+    }
+  },
+  "providerRefundId": "19383910",
+  "providerRefundStatus": "pending",
+  "providerRefundVerified": true,
+  "providerTerminalSuccess": false,
+  "refundFetch": {
+    "status": true,
+    "message": "Refund retrieved",
+    "data": {
+      "integration": 2047012,
+      "transaction": 6812573970,
+      "dispute": null,
+      "settlement": null,
+      "id": 19383910,
+      "domain": "test",
+      "currency": "NGN",
+      "amount": 5500000,
+      "status": "pending",
+      "refunded_at": null,
+      "refunded_by": "bislynig",
+      "customer_note": "F5 REF-A staging refund",
+      "merchant_note": "Ilé F5 A percent=50",
+      "deducted_amount": 5500000,
+      "fully_deducted": 1,
+      "createdAt": "2026-11-29T19:09:12.000Z",
+      "bank_reference": null,
+      "transaction_reference": "ile_f5_A_1795979342510_chg",
+      "reason": "PENDING",
+      "customer": {
+        "id": 421200324,
+        "first_name": null,
+        "last_name": null,
+        "email": "f5.a@example.com",
+        "customer_code": "CUS_mktq6zc94syuf7q",
+        "phone": null,
+        "metadata": null,
+        "risk_action": "default",
+        "international_format_phone": null
+      },
+      "initiated_by": "bislynig",
+      "reference": "01a228b6-1920-7299-a0c6-df52b470c344",
+      "refund_type": "Partial",
+      "transaction_amount": 11177665,
+      "refund_channel": "Original Payment",
+      "session_id": null,
+      "retriable": false
+    }
+  },
+  "verifyExcerpt": {
+    "status": "success",
+    "amount": 11177665,
+    "fees": 177665,
+    "reference": "ile_f5_A_1795979342510_chg",
+    "id": 6812573970,
+    "paid_at": "2026-11-29T19:09:06.000Z",
+    "domain": "test"
+  },
+  "chargeAttemptsLog": [
+    {
+      "body": {
+        "email": "f5.a@example.com",
+        "amount": 11000000,
+        "reference": "ile_f5_A_1795979342510_chg",
+        "card": {
+          "last4":"[REDACTED]"
+        }
+      },
+      "result": {
+        "status": true,
+        "message": "Charge attempted",
+        "data": {
+          "id": 6812573970,
+          "domain": "test",
+          "status": "success",
+          "reference": "ile_f5_A_1795979342510_chg",
+          "receipt_number": null,
+          "amount": 11177665,
+          "message": null,
+          "gateway_response": "Successful",
+          "gateway_response_code": "approved",
+          "response_code": "00",
+          "paid_at": "2026-11-29T19:09:06.000Z",
+          "created_at": "2026-11-29T19:09:06.000Z",
+          "channel": "card",
+          "currency": "NGN",
+          "ip_address": "172.31.139.142",
+          "metadata": {},
+          "log": {
+            "start_time": 1795979346,
+            "time_spent": 0,
+            "attempts": 0,
+            "errors": 0,
+            "success": false,
+            "mobile": false,
+            "input": [],
+            "history": [
+              {
+                "type": "action",
+                "message": "Set payment method to card",
+                "time": 0
+              }
+            ]
+          },
+          "fees": 177665,
+          "fees_split": null,
+          "authorization": {
+            "authorization_code":"[REDACTED]",
+            "bin":"[REDACTED]",
+            "last4":"[REDACTED]",
+            "exp_month": "12",
+            "exp_year": "2030",
+            "channel": "card",
+            "card_type": "visa ",
+            "bank": "TEST BANK",
+            "country_code": "NG",
+            "brand": "visa",
+            "reusable": true,
+            "signature":"[REDACTED]",
+            "account_name": null,
+            "receiver_bank_account_number": null,
+            "receiver_bank": null
+          },
+          "customer": {
+            "id": 421200324,
+            "first_name": null,
+            "last_name": null,
+            "email": "f5.a@example.com",
+            "customer_code": "CUS_mktq6zc94syuf7q",
+            "phone": null,
+            "metadata": null,
+            "risk_action": "default",
+            "international_format_phone": null
+          },
+          "plan": null,
+          "split": {},
+          "order_id": null,
+          "paidAt": "2026-11-29T19:09:06.000Z",
+          "createdAt": "2026-11-29T19:09:06.000Z",
+          "requested_amount": 11000000,
+          "pos_transaction_data": null,
+          "source": null,
+          "fees_breakdown": null,
+          "connect": null,
+          "transaction_date": "2026-11-29T19:09:06.000Z",
+          "plan_object": {},
+          "subaccount": {}
+        }
+      }
+    }
+  ],
+  "assertions": {
+    "refA_excludesFee": true,
+    "refB_includesFee": true,
+    "refC_accommodationOnly": true,
+    "providerAmountMatches": true,
+    "ileNotFullAccommodation": true
+  }
+}

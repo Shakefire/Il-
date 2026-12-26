@@ -3,13 +3,31 @@ import { eq, and, desc, asc, inArray, lt, gt, gte, sql, ne } from "drizzle-orm";
 import crypto from "crypto";
 import { getDb, schema } from "../../db/client";
 import { BankResolutionService, maskAccountNumber } from "../payments/bank-resolution.service";
-import { PROPERTY_STATUS, BOOKING_STATUS } from "../../config/constants";
+import {
+  PROPERTY_STATUS,
+  BOOKING_STATUS,
+  AVAILABILITY_BLOCK_TYPE,
+  MANUAL_BLOCK_TYPES,
+} from "../../config/constants";
+import {
+  extractStorageKey,
+  normalizeStoredMediaUrl,
+  resolveMediaUrl,
+} from "../../lib/media-url";
+import {
+  APARTMENT_TYPE_CODES,
+  resolveApartmentTypeCode,
+} from "../../lib/apartment-types";
 
 export const HostPropertyDraftSchema = z.object({
-  title: z.string().min(2).default("Untitled Listing"),
+  title: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length >= 2 ? v.trim() : "Untitled Listing"))
+    .default("Untitled Listing"),
   tagline: z.string().optional(),
   description: z.string().optional().default(""),
-  propertyType: z.string().optional().default("Apartment"),
+  propertyType: z.string().optional().default("STANDARD_FLAT"),
   spaceType: z.string().optional().default("Entire place"),
   bedrooms: z.number().int().min(1).optional().default(1),
   bathrooms: z.number().min(1).optional().default(1),
@@ -17,6 +35,7 @@ export const HostPropertyDraftSchema = z.object({
   maxGuests: z.number().int().min(1).optional().default(2),
   pricePerNight: z.number().int().optional().default(15000),
   hostBasePrice: z.number().int().optional(),
+  minimumNights: z.number().int().min(1).optional().default(1),
   city: z.string().optional().default("Abuja"),
   neighborhood: z.string().optional().default(""),
   state: z.string().optional().default("FCT"),
@@ -33,6 +52,8 @@ export const HostPropertyDraftSchema = z.object({
   amenities: z.array(z.string()).optional(),
   exactAddress: z.string().optional().default(""),
   unitNumber: z.string().optional(),
+  checkInTime: z.string().optional(),
+  checkOutTime: z.string().optional(),
   contactName: z.string().optional(),
   contactPhone: z.string().optional(),
   contactEmail: z.string().optional(),
@@ -49,7 +70,9 @@ export const hostsService = {
     const parsed = HostPropertyDraftSchema.parse(data || {});
     const db = getDb();
 
-    // Verify that the user exists and has an approved host verification
+    // Product policy (intentional): draft creation requires approved host verification.
+    // Publish is separately gated; unverified hosts cannot create drafts either.
+    // See docs/HOST_PLATFORM_AUDIT_REPORT.md § Unverified cannot create/publish.
     const [user] = await db.select().from(schema.users).where(eq(schema.users.id, userId)).limit(1);
     if (!user) throw new Error("User not found");
 
@@ -82,7 +105,7 @@ export const hostsService = {
         title: baseTitle,
         tagline: parsed.tagline || null,
         description: parsed.description || "Draft property listing in progress.",
-        propertyType: parsed.propertyType || "Apartment",
+        propertyType: resolveApartmentTypeCode(parsed.propertyType),
         spaceType: parsed.spaceType || "Entire place",
         bedrooms: parsed.bedrooms || 1,
         bathrooms: parsed.bathrooms || 1,
@@ -102,6 +125,8 @@ export const hostsService = {
         waterDescription: parsed.waterDescription || null,
         parkingDescription: parsed.parkingDescription || null,
         coverImage: parsed.coverImage || "/images/placeholder-property.jpg",
+        checkInTime: parsed.checkInTime || "2:00 PM",
+        checkOutTime: parsed.checkOutTime || "11:00 AM",
         status: "DRAFT",
         thingsToKnow: parsed.thingsToKnow || null,
       })
@@ -119,15 +144,24 @@ export const hostsService = {
       accessGateCode: parsed.accessGateCode || null,
     });
 
-    // Save initial images if provided
+    // Save initial images if provided (preserve storageKey when URL is a stream path)
     if (parsed.images && parsed.images.length > 0) {
       for (let i = 0; i < parsed.images.length; i++) {
+        const normalized = normalizeStoredMediaUrl(parsed.images[i]);
         await db.insert(schema.propertyImages).values({
           id: `img_${property.id}_${i}`,
           propertyId: property.id,
-          url: parsed.images[i],
+          url: normalized.url,
+          storageKey: normalized.storageKey,
           displayOrder: i,
         });
+      }
+      const cover = resolveMediaUrl(parsed.images[0]);
+      if (!parsed.coverImage || parsed.coverImage === "/images/placeholder-property.jpg") {
+        await db
+          .update(schema.properties)
+          .set({ coverImage: cover })
+          .where(eq(schema.properties.id, property.id));
       }
     }
 
@@ -194,6 +228,35 @@ export const hostsService = {
       (publicProps as any).hostBasePrice = Math.round(parsed.pricePerNight / 1.10);
     }
 
+    if ((publicProps as any).propertyType !== undefined) {
+      (publicProps as any).propertyType = resolveApartmentTypeCode(
+        (publicProps as any).propertyType
+      )
+    }
+
+    // Keep dedicated columns + thingsToKnow in sync for arrival/checkout times.
+    const things =
+      parsed.thingsToKnow && typeof parsed.thingsToKnow === "object"
+        ? { ...(parsed.thingsToKnow as Record<string, unknown>) }
+        : property.thingsToKnow && typeof property.thingsToKnow === "object"
+          ? { ...(property.thingsToKnow as Record<string, unknown>) }
+          : {}
+    if (parsed.checkInTime) {
+      ;(publicProps as any).checkInTime = parsed.checkInTime
+      things.checkInAfter = parsed.checkInTime
+    } else if (typeof things.checkInAfter === "string" && things.checkInAfter.trim()) {
+      ;(publicProps as any).checkInTime = things.checkInAfter
+    }
+    if (parsed.checkOutTime) {
+      ;(publicProps as any).checkOutTime = parsed.checkOutTime
+      things.checkOutBefore = parsed.checkOutTime
+    } else if (typeof things.checkOutBefore === "string" && things.checkOutBefore.trim()) {
+      ;(publicProps as any).checkOutTime = things.checkOutBefore
+    }
+    if (parsed.checkInTime || parsed.checkOutTime || parsed.thingsToKnow) {
+      ;(publicProps as any).thingsToKnow = things
+    }
+
     let updatedProperty = property;
 
     if (Object.keys(publicProps).length > 0) {
@@ -233,19 +296,41 @@ export const hostsService = {
         .where(eq(schema.propertyPrivateDetails.propertyId, propertyId));
     }
 
-    // Update images if provided
+    // Update images if provided — merge by URL/storageKey; never drop storageKey
     if (images !== undefined) {
+      const existing = await db
+        .select()
+        .from(schema.propertyImages)
+        .where(eq(schema.propertyImages.propertyId, propertyId));
+      const byKey = new Map<string, (typeof existing)[number]>();
+      const byUrl = new Map<string, (typeof existing)[number]>();
+      for (const row of existing) {
+        if (row.storageKey) byKey.set(row.storageKey, row);
+        byUrl.set(row.url, row);
+      }
       await db.delete(schema.propertyImages).where(eq(schema.propertyImages.propertyId, propertyId));
       for (let i = 0; i < images.length; i++) {
+        const normalized = normalizeStoredMediaUrl(images[i]);
+        const prior =
+          (normalized.storageKey && byKey.get(normalized.storageKey)) ||
+          byUrl.get(images[i]) ||
+          byUrl.get(normalized.url);
+        const storageKey = normalized.storageKey || prior?.storageKey || null;
+        const persisted = normalizeStoredMediaUrl(images[i], storageKey);
         await db.insert(schema.propertyImages).values({
-          id: `img_${propertyId}_${i}_${Date.now()}`,
+          id: prior?.id || `img_${propertyId}_${i}_${Date.now()}`,
           propertyId,
-          url: images[i],
+          url: persisted.url,
+          storageKey: persisted.storageKey,
           displayOrder: i,
+          caption: prior?.caption ?? null,
         });
       }
       if (images.length > 0 && (!publicProps.coverImage || publicProps.coverImage === "/images/placeholder-property.jpg")) {
-        await db.update(schema.properties).set({ coverImage: images[0] }).where(eq(schema.properties.id, propertyId));
+        await db
+          .update(schema.properties)
+          .set({ coverImage: resolveMediaUrl(images[0]), updatedAt: new Date() })
+          .where(eq(schema.properties.id, propertyId));
       }
     }
 
@@ -325,11 +410,33 @@ export const hostsService = {
     if (!property.latitude || !property.longitude) {
       missingFields.push("Geographic coordinates");
     }
-    if (!privateDetails?.exactAddress || privateDetails.exactAddress.trim().length < 5) {
+    if (
+      !privateDetails?.exactAddress ||
+      privateDetails.exactAddress.trim().length < 5 ||
+      /^-?\d{1,3}(?:\.\d+)?\s*[,/\s]\s*-?\d{1,3}(?:\.\d+)?$/.test(
+        privateDetails.exactAddress.trim()
+      ) ||
+      /location\s+near/i.test(privateDetails.exactAddress)
+    ) {
       missingFields.push("Exact private address (for confirmed guests)");
+    }
+    if (!privateDetails?.unitNumber || !String(privateDetails.unitNumber).trim()) {
+      missingFields.push("Unit / flat number (required for guest arrival)");
+    }
+    if (!property.checkInTime && !(property.thingsToKnow as any)?.checkInAfter) {
+      missingFields.push("Check-in time");
+    }
+    if (!property.checkOutTime && !(property.thingsToKnow as any)?.checkOutBefore) {
+      missingFields.push("Check-out time");
     }
     if (!property.pricePerNight || property.pricePerNight <= 0) {
       missingFields.push("Price per night (must be greater than ₦0)");
+    }
+    const incompleteMedia = images.filter(
+      (img: any) => img.uploadStatus && img.uploadStatus !== "completed"
+    )
+    if (incompleteMedia.length > 0) {
+      missingFields.push("All media uploads must finish before publishing")
     }
     if (images.length === 0 && (!property.coverImage || property.coverImage === "/images/placeholder-property.jpg")) {
       missingFields.push("At least one property photo");
@@ -358,12 +465,14 @@ export const hostsService = {
       import("../notifications/notifications.service"),
       import("../notifications/orchestrator"),
     ]).then(async ([{ listingPublishedEmail }, { notifyUserEvent }]) => {
+      const { renderCatalogue } = await import("../notifications/catalogue");
       const [host] = await db
         .select({ email: schema.users.email, firstName: schema.users.firstName, phone: schema.users.phone })
         .from(schema.users)
         .where(eq(schema.users.id, userId))
         .limit(1);
       if (host) {
+        const msg = renderCatalogue("LISTING_PUBLISHED", { property: updated.title });
         notifyUserEvent({
           userId,
           event: "LISTING_PUBLISHED",
@@ -377,6 +486,7 @@ export const hostsService = {
               hostEmail: host.email,
               propertyTitle: updated.title,
               propertyId: updated.id,
+              propertySlug: updated.slug,
               nightlyPrice: updated.pricePerNight,
               city: updated.city,
               neighborhood: updated.neighborhood,
@@ -384,9 +494,9 @@ export const hostsService = {
             }),
             inbox: {
               userId,
-              title: "Listing is live!",
-              body: `${updated.title} is now published on the Ilé marketplace.`,
-              deepLink: `/host/listings`,
+              title: msg.title,
+              body: msg.body,
+              deepLink: `/host/dashboard`,
             },
             push: true,
           },
@@ -423,10 +533,23 @@ export const hostsService = {
         .where(inArray(schema.propertyImages.propertyId, propertyIds));
     }
 
-    return props.map((p) => ({
-      ...p,
-      imageCount: images.filter((img) => img.propertyId === p.id).length,
-    }));
+    return props.map((p) => {
+      const propImages = images.filter((img) => img.propertyId === p.id);
+      const first = propImages.sort(
+        (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)
+      )[0];
+      const effectiveCover =
+        p.coverImage && p.coverImage !== "/images/placeholder-property.jpg"
+          ? p.coverImage
+          : first?.url || p.coverImage || "/images/placeholder-property.jpg";
+      const storageKey = extractStorageKey(effectiveCover) || first?.storageKey;
+      return {
+        ...p,
+        coverImage: resolveMediaUrl(effectiveCover, storageKey),
+        imageCount: propImages.length,
+        images: propImages.map((img) => resolveMediaUrl(img.url, img.storageKey)),
+      };
+    });
   },
 
   async getHostProperty(userId: string, propertyId: string) {
@@ -456,18 +579,33 @@ export const hostsService = {
       .from(schema.propertyAmenities)
       .where(eq(schema.propertyAmenities.propertyId, propertyId));
 
+    const resolvedCover = resolveMediaUrl(
+      property.coverImage && property.coverImage !== "/images/placeholder-property.jpg"
+        ? property.coverImage
+        : images[0]?.url || property.coverImage,
+      images[0]?.storageKey
+    );
+    const resolvedImages = images.map((img) => resolveMediaUrl(img.url, img.storageKey));
+    const resolvedMedia = images.map((img) => ({
+      id: img.id,
+      url: resolveMediaUrl(img.url, img.storageKey),
+      storageKey: img.storageKey,
+      displayOrder: img.displayOrder,
+      caption: img.caption,
+    }));
+
     return {
-      property,
+      property: {
+        ...property,
+        coverImage: resolvedCover,
+        images: resolvedImages,
+        media: resolvedMedia,
+      },
       privateDetails,
-      /** URLs in display order (backward compatible for existing web editors). */
-      images: images.map((img) => img.url),
+      /** Absolute URLs in display order (backward compatible for existing web editors). */
+      images: resolvedImages,
       /** Full media rows for reorder/cover APIs. */
-      media: images.map((img) => ({
-        id: img.id,
-        url: img.url,
-        displayOrder: img.displayOrder,
-        caption: img.caption,
-      })),
+      media: resolvedMedia,
       amenities: amenities.map((a) => a.name),
     };
   },
@@ -960,13 +1098,23 @@ export const hostsService = {
   async updateOnboardingIdentity(userId: string, data: any) {
     const db = getDb();
 
-    const [existingProfile] = await db
+    let [existingProfile] = await db
       .select()
       .from(schema.profiles)
       .where(eq(schema.profiles.userId, userId))
       .limit(1);
 
-    if (!existingProfile) throw new Error("Host profile not found");
+    if (!existingProfile) {
+      const [newProfile] = await db
+        .insert(schema.profiles)
+        .values({
+          id: `prof_${crypto.randomUUID()}`,
+          userId,
+          joinedYear: new Date().getFullYear(),
+        })
+        .returning();
+      existingProfile = newProfile;
+    }
 
     const nextStep = Math.max(existingProfile.onboardingStep, 4);
     const profUpdates: any = {
@@ -996,13 +1144,23 @@ export const hostsService = {
   async updateOnboardingAuthority(userId: string, data: any) {
     const db = getDb();
 
-    const [existingProfile] = await db
+    let [existingProfile] = await db
       .select()
       .from(schema.profiles)
       .where(eq(schema.profiles.userId, userId))
       .limit(1);
 
-    if (!existingProfile) throw new Error("Host profile not found");
+    if (!existingProfile) {
+      const [newProfile] = await db
+        .insert(schema.profiles)
+        .values({
+          id: `prof_${crypto.randomUUID()}`,
+          userId,
+          joinedYear: new Date().getFullYear(),
+        })
+        .returning();
+      existingProfile = newProfile;
+    }
 
     const nextStep = Math.max(existingProfile.onboardingStep, 5);
     const profUpdates: any = {
@@ -1048,13 +1206,23 @@ export const hostsService = {
   async savePropertyDraft(userId: string, draftData: any) {
     const db = getDb();
 
-    const [existingProfile] = await db
+    let [existingProfile] = await db
       .select()
       .from(schema.profiles)
       .where(eq(schema.profiles.userId, userId))
       .limit(1);
 
-    if (!existingProfile) throw new Error("Host profile not found");
+    if (!existingProfile) {
+      const [newProfile] = await db
+        .insert(schema.profiles)
+        .values({
+          id: `prof_${crypto.randomUUID()}`,
+          userId,
+          joinedYear: new Date().getFullYear(),
+        })
+        .returning();
+      existingProfile = newProfile;
+    }
 
     const nextStep = Math.max(existingProfile.onboardingStep, 6);
     const [updatedProfile] = await db
@@ -1076,8 +1244,18 @@ export const hostsService = {
     const [user] = await db.select().from(schema.users).where(eq(schema.users.id, userId)).limit(1);
     if (!user) throw new Error("User not found");
 
-    const [profile] = await db.select().from(schema.profiles).where(eq(schema.profiles.userId, userId)).limit(1);
-    if (!profile) throw new Error("Host profile not found");
+    let [profile] = await db.select().from(schema.profiles).where(eq(schema.profiles.userId, userId)).limit(1);
+    if (!profile) {
+      const [newProfile] = await db
+        .insert(schema.profiles)
+        .values({
+          id: `prof_${crypto.randomUUID()}`,
+          userId,
+          joinedYear: new Date().getFullYear(),
+        })
+        .returning();
+      profile = newProfile;
+    }
 
     // If client supplied supplemental data with submission, save to profile first
     if (data && typeof data === "object") {
@@ -1145,6 +1323,12 @@ export const hostsService = {
       .where(eq(schema.profiles.userId, userId))
       .returning();
 
+    // Ensure applicant role is set to host so they are properly tracked
+    await db
+      .update(schema.users)
+      .set({ role: "host", updatedAt: new Date() })
+      .where(eq(schema.users.id, userId));
+
     // Log verification state transition
     await db.insert(schema.verificationLogs).values({
       id: `vlog_${crypto.randomUUID()}`,
@@ -1159,7 +1343,9 @@ export const hostsService = {
     Promise.all([
       import("../notifications/notifications.service"),
       import("../notifications/orchestrator"),
-    ]).then(([{ hostApplicationSubmittedEmail }, { notifyUserEvent }]) => {
+    ]).then(async ([{ hostApplicationSubmittedEmail }, { notifyUserEvent }]) => {
+      const { renderCatalogue } = await import("../notifications/catalogue");
+      const kycMsg = renderCatalogue("HOST_KYC_SUBMITTED", {});
       notifyUserEvent({
         userId,
         event: "HOST_KYC_SUBMITTED",
@@ -1174,9 +1360,9 @@ export const hostsService = {
           }),
           inbox: {
             userId,
-            title: "KYC credentials under review",
-            body: "Your identity documents were submitted and are now being verified by our compliance team.",
-            deepLink: `/host/dashboard`,
+            title: kycMsg.title,
+            body: kycMsg.body,
+            deepLink: `/host/onboarding`,
           },
           push: true,
         },
@@ -1213,10 +1399,16 @@ export const hostsService = {
 
     const enriched = await Promise.all(
       blocks.map(async (block) => {
-        if (!block.bookingId) {
+        const isManual =
+          !block.bookingId ||
+          (MANUAL_BLOCK_TYPES as readonly string[]).includes(block.type);
+        if (!block.bookingId || isManual) {
           return {
             ...block,
             isReservation: false,
+            isConfirmedReservation: false,
+            isTemporaryHold: false,
+            holdKind: "manual" as const,
             booking: null,
           };
         }
@@ -1229,14 +1421,39 @@ export const hostsService = {
             guestLastName: schema.bookings.guestLastName,
             guestCount: schema.bookings.guestCount,
             status: schema.bookings.status,
+            paymentDeadlineAt: schema.bookings.paymentDeadlineAt,
+            hostResponseDeadlineAt: schema.bookings.hostResponseDeadlineAt,
           })
           .from(schema.bookings)
           .where(eq(schema.bookings.id, block.bookingId))
           .limit(1);
 
+        const status = booking?.status || null;
+        const isConfirmedReservation =
+          block.type === AVAILABILITY_BLOCK_TYPE.RESERVATION &&
+          (status === BOOKING_STATUS.CONFIRMED || status === BOOKING_STATUS.COMPLETED);
+        const isTemporaryHold =
+          !isConfirmedReservation &&
+          (status === BOOKING_STATUS.PENDING_HOST ||
+            status === BOOKING_STATUS.PAYMENT_PENDING ||
+            block.type === AVAILABILITY_BLOCK_TYPE.REQUEST_HOLD ||
+            block.type === AVAILABILITY_BLOCK_TYPE.PAYMENT_HOLD);
+        const holdKind = isConfirmedReservation
+          ? ("confirmed" as const)
+          : status === BOOKING_STATUS.PAYMENT_PENDING ||
+              block.type === AVAILABILITY_BLOCK_TYPE.PAYMENT_HOLD
+            ? ("payment_hold" as const)
+            : status === BOOKING_STATUS.PENDING_HOST ||
+                block.type === AVAILABILITY_BLOCK_TYPE.REQUEST_HOLD
+              ? ("request_hold" as const)
+              : ("other" as const);
+
         return {
           ...block,
-          isReservation: true,
+          isReservation: isConfirmedReservation,
+          isConfirmedReservation,
+          isTemporaryHold,
+          holdKind,
           booking: booking || null,
         };
       })
@@ -1301,9 +1518,17 @@ export const hostsService = {
         )
       );
 
-    const activeReservations = conflicts.filter((c) => c.type === "RESERVATION" || c.bookingId);
+    const activeReservations = conflicts.filter(
+      (c) =>
+        c.type === AVAILABILITY_BLOCK_TYPE.RESERVATION ||
+        c.type === AVAILABILITY_BLOCK_TYPE.REQUEST_HOLD ||
+        c.type === AVAILABILITY_BLOCK_TYPE.PAYMENT_HOLD ||
+        !!c.bookingId
+    );
     if (activeReservations.length > 0) {
-      const err: any = new Error("Cannot block dates that contain active guest reservations.");
+      const err: any = new Error(
+        "Cannot block dates that contain active guest holds or confirmed reservations."
+      );
       err.statusCode = 409;
       err.code = "ACTIVE_RESERVATION_CONFLICT";
       throw err;
@@ -1317,7 +1542,7 @@ export const hostsService = {
         propertyId,
         startDate,
         endDate,
-        type: "BLOCKED",
+        type: AVAILABILITY_BLOCK_TYPE.MANUAL_BLOCK,
       })
       .returning();
 
@@ -1360,8 +1585,15 @@ export const hostsService = {
       throw err;
     }
 
-    if (block.type === "RESERVATION" || block.bookingId) {
-      const err: any = new Error("Cannot unblock active guest reservations. Active bookings must be managed via cancellations.");
+    if (
+      block.type === AVAILABILITY_BLOCK_TYPE.RESERVATION ||
+      block.type === AVAILABILITY_BLOCK_TYPE.REQUEST_HOLD ||
+      block.type === AVAILABILITY_BLOCK_TYPE.PAYMENT_HOLD ||
+      block.bookingId
+    ) {
+      const err: any = new Error(
+        "Cannot unblock guest holds or confirmed reservations. Manage via booking cancel/expire."
+      );
       err.statusCode = 400;
       throw err;
     }
@@ -1501,7 +1733,10 @@ export const hostsService = {
         .where(
           and(
             eq(schema.availabilityBlocks.propertyId, propertyId),
-            eq(schema.availabilityBlocks.type, "MANUAL_BLOCK"),
+            inArray(schema.availabilityBlocks.type, [
+              AVAILABILITY_BLOCK_TYPE.MANUAL_BLOCK,
+              AVAILABILITY_BLOCK_TYPE.BLOCKED,
+            ]),
             gte(schema.availabilityBlocks.startDate, todayStr)
           )
         );
@@ -1690,7 +1925,10 @@ export const hostsService = {
       .where(
         and(
           inArray(schema.availabilityBlocks.propertyId, ids),
-          eq(schema.availabilityBlocks.type, "MANUAL_BLOCK"),
+          inArray(schema.availabilityBlocks.type, [
+            AVAILABILITY_BLOCK_TYPE.MANUAL_BLOCK,
+            AVAILABILITY_BLOCK_TYPE.BLOCKED,
+          ]),
           lt(schema.availabilityBlocks.startDate, endStr),
           gt(schema.availabilityBlocks.endDate, startStr)
         )
@@ -1925,9 +2163,10 @@ export const hostsService = {
       throw err;
     }
 
+    const resolvedCover = resolveMediaUrl(cover.url, cover.storageKey);
     const [updated] = await db
       .update(schema.properties)
-      .set({ coverImage: cover.url, updatedAt: new Date() })
+      .set({ coverImage: resolvedCover, updatedAt: new Date() })
       .where(eq(schema.properties.id, propertyId))
       .returning();
 
@@ -1939,8 +2178,18 @@ export const hostsService = {
 
     return {
       success: true,
-      property: updated,
-      images: ordered,
+      property: {
+        ...updated,
+        coverImage: resolveMediaUrl(updated.coverImage, cover.storageKey),
+      },
+      images: ordered.map((img) => resolveMediaUrl(img.url, img.storageKey)),
+      media: ordered.map((img) => ({
+        id: img.id,
+        url: resolveMediaUrl(img.url, img.storageKey),
+        storageKey: img.storageKey,
+        displayOrder: img.displayOrder,
+        caption: img.caption,
+      })),
       message: "Media order and cover image saved.",
     };
   },

@@ -115,25 +115,47 @@ export class BankResolutionService {
 
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
 
-      const res = await fetch("https://api.paystack.co/bank?country=nigeria&perPage=250", {
-        headers: {
-          Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}`,
-          "Content-Type": "application/json",
-        },
-        signal: controller.signal,
-      });
+      // Fetch all banks using pagination — Paystack returns 299+ banks and perPage=250 truncates them.
+      // We fetch pages of 100 until we get a partial page or reach the declared pageCount.
+      const allBanks: any[] = [];
+      let page = 1;
+      let hasMore = true;
+      while (hasMore) {
+        const pageRes = await fetch(
+          `https://api.paystack.co/bank?country=nigeria&perPage=100&page=${page}`,
+          {
+            headers: {
+              Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}`,
+              "Content-Type": "application/json",
+            },
+            signal: controller.signal,
+          }
+        );
+        const pageBody = await pageRes.json().catch(() => ({ status: false, data: [] }));
+        if (!pageRes.ok || !pageBody.status || !Array.isArray(pageBody.data) || pageBody.data.length === 0) {
+          break;
+        }
+        allBanks.push(...pageBody.data);
+        const meta = pageBody.meta;
+        if (meta && meta.pageCount && page >= meta.pageCount) {
+          hasMore = false;
+        } else if (pageBody.data.length < 100) {
+          hasMore = false;
+        } else {
+          page++;
+        }
+      }
       clearTimeout(timeoutId);
 
-      const body = await res.json();
-      if (!res.ok || !body.status || !Array.isArray(body.data)) {
-        console.warn(`[BankResolution] Paystack bank list returned non-ok status: ${res.status}. Using fallback.`);
+      if (allBanks.length === 0) {
+        console.warn(`[BankResolution] Paystack bank list returned 0 banks. Using fallback.`);
         if (cachedBanks) return cachedBanks;
         return [...FALLBACK_NIGERIAN_BANKS].sort((a, b) => a.name.localeCompare(b.name));
       }
 
-      const banks: PaystackBank[] = body.data
+      const banks: PaystackBank[] = allBanks
         .filter((b: any) => b.is_deleted !== true && b.active !== false && b.code)
         .map((b: any) => ({
           name: b.name.trim(),
@@ -290,15 +312,23 @@ export class BankResolutionService {
   }> {
     const db = getDb();
 
-    // 1. Verify host profile exists
-    const [profile] = await db
+    // 1. Verify host profile exists or auto-create if missing
+    let [profile] = await db
       .select()
       .from(schema.profiles)
       .where(eq(schema.profiles.userId, hostUserId))
       .limit(1);
 
     if (!profile) {
-      throw new Error("Host profile not found.");
+      const [newProfile] = await db
+        .insert(schema.profiles)
+        .values({
+          id: `prof_${crypto.randomUUID()}`,
+          userId: hostUserId,
+          joinedYear: new Date().getFullYear(),
+        })
+        .returning();
+      profile = newProfile;
     }
 
     // 2. Authoritatively resolve with Paystack on the backend

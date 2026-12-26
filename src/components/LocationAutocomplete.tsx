@@ -2,17 +2,13 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { MapPin, Loader2, X } from "lucide-react";
+import {
+  formatStructuredAddress,
+  normalizeLocationResult,
+  type StructuredLocation,
+} from "@/lib/location-normalizer";
 
-export interface SelectedLocation {
-  displayName: string;
-  name: string;
-  city: string;
-  state: string;
-  country: string;
-  neighborhood: string;
-  latitude: number;
-  longitude: number;
-}
+export type SelectedLocation = StructuredLocation;
 
 interface LocationAutocompleteProps {
   placeholder?: string;
@@ -69,7 +65,9 @@ export default function LocationAutocomplete({
       const result = await res.json();
 
       if (result.success && Array.isArray(result.data)) {
-        setSuggestions(result.data);
+        setSuggestions(
+          result.data.map((item: SelectedLocation) => normalizeLocationResult(item))
+        );
       } else {
         setSuggestions([]);
         if (result.error) setError(result.error);
@@ -95,11 +93,10 @@ export default function LocationAutocomplete({
   };
 
   const handleSelect = (loc: SelectedLocation) => {
-    // Pick the most concise meaningful display text for input
-    const display = loc.name || loc.neighborhood || loc.city || loc.displayName;
-    setQuery(display);
+    const normalized = normalizeLocationResult(loc);
+    setQuery(formatStructuredAddress(normalized));
     setIsOpen(false);
-    onSelect(loc);
+    onSelect(normalized);
   };
 
   const handleClear = () => {
@@ -158,10 +155,10 @@ export default function LocationAutocomplete({
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-[14px] font-semibold text-[#171717] truncate group-hover:text-[#065F46] transition-colors">
-                    {loc.name || loc.neighborhood || loc.city}
+                    {formatStructuredAddress(loc)}
                   </p>
                   <p className="text-[12px] text-[#6B6B67] truncate mt-0.5">
-                    {loc.displayName}
+                    {[loc.city, loc.state].filter(Boolean).join(", ")}
                   </p>
                 </div>
               </button>

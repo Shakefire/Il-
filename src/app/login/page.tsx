@@ -136,7 +136,15 @@ function LoginForm() {
       <main className="w-full max-w-xl bg-surface border border-border rounded-2xl sm:rounded-3xl p-7 sm:p-10 shadow-[0_4px_6px_-1px_rgba(0,0,0,0.02),0_12px_24px_-4px_rgba(0,0,0,0.05),0_24px_48px_-12px_rgba(0,0,0,0.07)] relative z-10 backdrop-blur-xs">
         {/* Brand Mark */}
         <div className="flex justify-center mb-5">
-          <Link href="/signup" className="inline-flex items-center gap-1.5 group focus:outline-none" aria-label="Ilé">
+          <Link href="/" className="inline-flex items-center gap-2.5 group focus:outline-none" aria-label="Ilé">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/ilestays-logo.jpeg"
+              alt="Ilé"
+              width={48}
+              height={48}
+              className="h-12 w-12 rounded-xl object-contain bg-white border border-[#E8E6E1]"
+            />
             <span className="font-display text-3xl sm:text-[34px] tracking-tight text-primary font-normal">
               Ilé
             </span>

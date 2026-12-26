@@ -1,0 +1,40 @@
+{
+  "event": "charge.success",
+  "data": {
+    "id": 6812346809,
+    "domain": "test",
+    "status": "success",
+    "reference": "ile_f05_control_grossup_on_1795974276483_chg",
+    "amount": 11358072,
+    "message": null,
+    "gateway_response": "Successful",
+    "paid_at": "2026-11-29T17:44:39.000Z",
+    "created_at": "2026-11-29T17:44:39.000Z",
+    "channel": "card",
+    "currency": "NGN",
+    "fees": 180372,
+    "fees_split": null,
+    "authorization": {
+      "authorization_code":"[REDACTED]",
+      "bin":"[REDACTED]",
+      "last4":"[REDACTED]",
+      "exp_month": "12",
+      "exp_year": "2030",
+      "channel": "card",
+      "card_type": "visa ",
+      "bank": "TEST BANK",
+      "country_code": "NG",
+      "brand": "visa",
+      "reusable": true,
+      "signature":"[REDACTED]",
+      "account_name": null,
+      "receiver_bank_account_number": null,
+      "receiver_bank": null
+    },
+    "customer": {
+      "id": 421183105,
+      "email": "f05.control@example.com"
+    },
+    "metadata": {}
+  }
+}

@@ -299,6 +299,7 @@ test("refunds are admin-only, commission-funded, and never debit the host", asyn
   assert.equal(again.idempotent, true)
   assert.equal(await hostPayableBalance(), fundedHost)
 
+  // Cancel without payment: gate is verified SUCCESS Paystack payment (Phase 4), not booking status.
   const cancelledId = `book_p2_cancel_${ts}`
   await db.insert(schema.bookings).values({
     id: cancelledId,
@@ -318,8 +319,57 @@ test("refunds are admin-only, commission-funded, and never debit the host", asyn
   })
   await assert.rejects(
     () => FinanceService.processRefund(adminId, { bookingId: cancelledId, reason: "do not revive", amountNaira: 1000 }),
-    (err: any) => err instanceof FinanceControlError && err.code === "BOOKING_NOT_REFUNDABLE"
+    (err: any) => err instanceof FinanceControlError && err.code === "NO_VERIFIED_PAYMENT"
   )
+
+  // Late/cancelled recon: admin refund against verified payment; booking stays CANCELLED; host payable untouched.
+  const cancelledPaidId = `book_p2_cancel_paid_${ts}`
+  await db.insert(schema.bookings).values({
+    id: cancelledPaidId,
+    referenceCode: `ILE-P2CP-${String(ts).slice(-5)}`,
+    propertyId,
+    guestId,
+    guestFirstName: "Ada",
+    guestLastName: "Guest",
+    guestEmail: `ada_${ts}@test.ile.ng`,
+    guestPhone: "+2348010000001",
+    checkInDate: "2026-12-12",
+    checkOutDate: "2026-12-13",
+    numberOfNights: 1,
+    nightlyPrice: 2000,
+    totalAmount: 2000,
+    status: "CANCELLED",
+    accessToken: crypto.randomBytes(8).toString("hex"),
+  })
+  await db.insert(schema.payments).values({
+    id: `pay_p2_cancel_${ts}`,
+    bookingId: cancelledPaidId,
+    reference: `psk_p2_cancel_${ts}`,
+    amount: 2000,
+    currency: "NGN",
+    method: "card",
+    status: "SUCCESS",
+    gatewayProvider: "PAYSTACK",
+    gatewayReference: `gw_p2_cancel_${ts}`,
+    paidAt: new Date(),
+  })
+  const cancelHostBefore = await hostPayableBalance()
+  const lateRefund = await FinanceService.processRefund(adminId, {
+    bookingId: cancelledPaidId,
+    reason: "late payment recon refund",
+    amountNaira: 2000,
+  })
+  assert.equal(lateRefund.success, true)
+  assert.equal(lateRefund.refundedAmount, 2000)
+  assert.equal(lateRefund.status, "SUCCESSFUL")
+  assert.equal(lateRefund.fundingAccount, "1040")
+  const [stillCancelled] = await db
+    .select({ status: schema.bookings.status })
+    .from(schema.bookings)
+    .where(eq(schema.bookings.id, cancelledPaidId))
+    .limit(1)
+  assert.equal(stillCancelled.status, "CANCELLED")
+  assert.equal(await hostPayableBalance(), cancelHostBefore)
 
   const trial = await LedgerService.getTrialBalance()
   assert.equal(trial.totals.isBalanced, true)

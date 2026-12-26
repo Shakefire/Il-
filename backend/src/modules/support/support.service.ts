@@ -1,8 +1,11 @@
 import crypto from "crypto"
-import { and, desc, eq } from "drizzle-orm"
+import { and, desc, eq, or } from "drizzle-orm"
 import { getDb, schema } from "../../db/client"
+import { env } from "../../config/env"
 import { toPlainText } from "../../lib/plain-text"
 import { notifyUserEvent } from "../notifications/orchestrator"
+import { renderCatalogue } from "../notifications/catalogue"
+import { renderIleEmail } from "../notifications/email-layout"
 
 export const SUPPORT_CATEGORIES = [
   "BOOKING",
@@ -31,13 +34,22 @@ function notifySupport(params: {
   entityId: string
   urgent?: boolean
 }) {
+  const fullUrl = params.deepLink.startsWith("http")
+    ? params.deepLink
+    : `${env.FRONTEND_URL.replace(/\/$/, "")}${params.deepLink.startsWith("/") ? "" : "/"}${params.deepLink}`
+
   const emailPayload =
     params.email && params.email.includes("@")
       ? {
           to: params.email,
           subject: params.title,
-          html: `<p>${params.body.replace(/</g, "&lt;")}</p><p><a href="${params.deepLink}">Open Ilé</a></p>`,
-          text: `${params.body}\n${params.deepLink}`,
+          html: renderIleEmail({
+            title: params.title,
+            preheader: params.body,
+            intro: params.body,
+            cta: { label: "View Request", url: fullUrl },
+          }),
+          text: `${params.body}\n\nView your request: ${fullUrl}`,
         }
       : undefined
 
@@ -46,8 +58,9 @@ function notifySupport(params: {
     event: params.event,
     entityType: "support_case",
     entityId: params.entityId,
-    category: params.urgent ? "critical" : "support",
+    category: "support",
     channels: {
+      category: "support",
       inbox: {
         userId: params.userId,
         title: params.title,
@@ -56,7 +69,6 @@ function notifySupport(params: {
       },
       email: emailPayload,
       push: true,
-      // SMS is not required for every support message — Termii stays for transactional SMS only.
     },
   })
 }
@@ -85,11 +97,18 @@ export async function createSupportCase(input: {
   if (!requester) throw httpError(401, "Sign in to open a support case.")
 
   let propertyId: string | null = null
-  if (input.bookingId) {
+  let resolvedBookingId: string | null = null
+  if (input.bookingId && input.bookingId.trim()) {
+    const rawRef = input.bookingId.trim()
     const [booking] = await db
       .select()
       .from(schema.bookings)
-      .where(eq(schema.bookings.id, input.bookingId))
+      .where(
+        or(
+          eq(schema.bookings.id, rawRef),
+          eq(schema.bookings.referenceCode, rawRef.toUpperCase())
+        )
+      )
       .limit(1)
     if (!booking) throw httpError(404, "Booking not found.")
     const [property] = await db
@@ -100,6 +119,7 @@ export async function createSupportCase(input: {
     const ownsBooking = booking.guestId === requester.id || property?.hostId === requester.id
     if (!ownsBooking && requester.role !== "admin") throw httpError(404, "Booking not found.")
     propertyId = booking.propertyId
+    resolvedBookingId = booking.id
   }
 
   const id = `case_${crypto.randomUUID()}`
@@ -108,7 +128,7 @@ export async function createSupportCase(input: {
     .values({
       id,
       requesterId: requester.id,
-      bookingId: input.bookingId || null,
+      bookingId: resolvedBookingId,
       propertyId,
       category,
       subject,
@@ -117,12 +137,13 @@ export async function createSupportCase(input: {
     })
     .returning()
 
+  const opened = renderCatalogue("SUPPORT_CASE_OPENED", { subject })
   notifySupport({
     userId: requester.id,
     email: requester.email,
-    event: "SUPPORT_CASE_OPENED",
-    title: "Support case opened",
-    body: `We received “${subject}”. An Ilé admin will reply in the app.`,
+    event: opened.event,
+    title: opened.title,
+    body: opened.body,
     deepLink: "/support",
     entityId: id,
   })
@@ -132,13 +153,17 @@ export async function createSupportCase(input: {
     .from(schema.users)
     .where(eq(schema.users.role, "admin"))
     .limit(5)
+  const adminAlert = renderCatalogue("SUPPORT_CASE_ADMIN_ALERT", {
+    category,
+    subject,
+  })
   for (const admin of admins) {
     notifySupport({
       userId: admin.id,
       email: admin.email,
-      event: "SUPPORT_CASE_ADMIN_ALERT",
-      title: "New support case",
-      body: `${category}: ${subject}`,
+      event: adminAlert.event,
+      title: adminAlert.title,
+      body: adminAlert.body,
       deepLink: "/admin/support",
       entityId: `${id}:admin:${admin.id}`,
       urgent: true,
@@ -227,17 +252,34 @@ export async function respondToSupportCase(input: {
     .where(eq(schema.users.id, existing.requesterId))
     .limit(1)
 
-  const urgent = status === "RESOLVED" || existing.category === "PAYMENT" || existing.category === "REFUND_REQUEST"
-  notifySupport({
-    userId: existing.requesterId,
-    email: requester?.email,
-    event: "SUPPORT_CASE_REPLY",
-    title: "Support replied",
-    body: response,
-    deepLink: "/support",
-    entityId: `${input.caseId}:reply:${updated.updatedAt?.toISOString?.() || Date.now()}`,
-    urgent,
-  })
+  const becameResolved =
+    (status === "RESOLVED" || status === "CLOSED") &&
+    existing.status !== "RESOLVED" &&
+    existing.status !== "CLOSED"
+
+  if (becameResolved) {
+    const resolved = renderCatalogue("SUPPORT_CASE_RESOLVED", {})
+    notifySupport({
+      userId: existing.requesterId,
+      email: requester?.email,
+      event: resolved.event,
+      title: resolved.title,
+      body: resolved.body,
+      deepLink: "/support",
+      entityId: `${input.caseId}:resolved`,
+    })
+  } else {
+    const reply = renderCatalogue("SUPPORT_CASE_REPLY", {})
+    notifySupport({
+      userId: existing.requesterId,
+      email: requester?.email,
+      event: reply.event,
+      title: reply.title,
+      body: reply.body,
+      deepLink: "/support",
+      entityId: `${input.caseId}:reply:${updated.updatedAt?.toISOString?.() || Date.now()}`,
+    })
+  }
 
   return { case: updated, refundExecuted: false }
 }

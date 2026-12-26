@@ -1,12 +1,11 @@
 import Image from "next/image";
-import Link from "next/link";
 import SearchBar from "@/components/SearchBar";
 import DestinationTile from "@/components/DestinationTile";
 import HostCTA from "@/components/HostCTA";
 import StaysExplorer from "@/components/StaysExplorer";
-import { DESTINATIONS } from "@/data/properties";
 import { getPublishedProperties } from "@/../backend/src/modules/properties/properties.service";
 import { Property } from "@/types";
+import { Home, Eye, ShieldCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -21,64 +20,144 @@ export default async function HomePage() {
     console.warn("[HomePage] DB properties load failed — showing empty marketplace:", err);
   }
 
+  const abujaStays = stays.filter((s) => (s.city || "").toLowerCase() === "abuja");
+  const lagosStays = stays.filter((s) => (s.city || "").toLowerCase() === "lagos");
+
+  const uniqueAreas = (list: Property[]) =>
+    Array.from(new Set(list.map((s) => s.neighborhood).filter(Boolean))).slice(0, 4);
+
+  const destinations = [
+    {
+      id: "abuja",
+      name: "Abuja",
+      state: "FCT",
+      tagline:
+        "From Maitama and Wuse to Jabi and Guzape, discover places to stay across Nigeria's capital.",
+      image:
+        "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1400&q=85",
+      stayCount: abujaStays.length,
+      neighborhoods: uniqueAreas(abujaStays),
+    },
+    {
+      id: "lagos",
+      name: "Lagos",
+      state: "Lagos State",
+      tagline:
+        "From Victoria Island to Ikoyi and beyond, find a comfortable base for your time in Lagos.",
+      image:
+        "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1400&q=85",
+      stayCount: lagosStays.length,
+      neighborhoods: uniqueAreas(lagosStays),
+    },
+  ];
+
+  const benefits = [
+    {
+      icon: Home,
+      title: "Stays worth coming home to",
+      body: "Explore selected apartments with clear photos and useful details before you book.",
+    },
+    {
+      icon: Eye,
+      title: "Know what to expect",
+      body: "See important amenities, location details and property information upfront.",
+    },
+    {
+      icon: ShieldCheck,
+      title: "Book with greater confidence",
+      body: "We review properties before they join Ilé, helping you make a more informed choice.",
+    },
+  ];
+
   return (
     <div className="w-full">
-      {/* 1. Immersive Hero Section: Full-width, high-quality interior background with subtle dark overlay */}
-      <section className="relative w-full min-h-[580px] sm:min-h-[660px] lg:min-h-[720px] flex items-center justify-center z-20">
-        {/* Background Image & Gradient Overlays isolated in overflow-hidden layer */}
+      {/* 1. Hero Section */}
+      <section className="relative w-full min-h-[580px] sm:min-h-[650px] lg:min-h-[700px] flex items-center justify-center z-20">
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <Image
             src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=2400&q=85"
-            alt="Luxury Nigerian residence interior"
+            alt="Comfortable modern short-stay apartment interior"
             fill
             priority
             sizes="100vw"
             className="object-cover"
           />
-          {/* Targeted Gradient Mask */}
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.52)_0%,rgba(0,0,0,0.18)_55%,transparent_80%)]" />
-          <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/35 to-transparent" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.56)_0%,rgba(0,0,0,0.26)_60%,rgba(0,0,0,0.18)_100%)]" />
+          <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/40 to-transparent" />
         </div>
 
-        {/* Hero Content & Floating Frosted Search Container */}
         <div className="relative z-20 w-full max-w-6xl mx-auto px-6 sm:px-8 lg:px-12 py-16 sm:py-24 text-center flex flex-col items-center">
-          {/* White Editorial Headline with Crisp High-Contrast Text Shadows */}
           <div className="max-w-3xl space-y-4">
-            <p
-              className="font-display text-[52px] sm:text-[72px] lg:text-[88px] text-white font-semibold leading-none tracking-tight [text-shadow:0_2px_14px_rgba(0,0,0,0.75),0_1px_4px_rgba(0,0,0,0.9)]"
-              aria-label="Ilé"
-            >
-              Ilé
+            <p className="text-xs sm:text-sm uppercase tracking-[0.2em] text-white/90 font-medium [text-shadow:0_1px_6px_rgba(0,0,0,0.65)]">
+              Your Home Away From Home
             </p>
-            <h1 className="font-display text-[28px] sm:text-[36px] lg:text-[42px] text-white font-normal leading-[1.15] tracking-tight text-balance [text-shadow:0_2px_12px_rgba(0,0,0,0.7)]">
-              Find somewhere worth staying.
+            <h1 className="font-display text-[38px] sm:text-[52px] lg:text-[62px] text-white font-normal leading-[1.08] tracking-tight text-balance [text-shadow:0_2px_14px_rgba(0,0,0,0.7)]">
+              Find a place that feels like home.
             </h1>
-            <p className="text-[16px] sm:text-[19px] text-white/95 max-w-xl mx-auto font-light leading-relaxed text-pretty [text-shadow:0_1px_8px_rgba(0,0,0,0.7)]">
-              Verified boutique stays in Abuja, Lagos, and across Nigeria — with power, water, and arrival details you can trust.
+            <p className="text-[16px] sm:text-[18px] text-white/95 max-w-2xl mx-auto font-light leading-relaxed text-pretty [text-shadow:0_1px_8px_rgba(0,0,0,0.7)]">
+              Discover comfortable, carefully selected apartments in Abuja and Lagos. Whether you&apos;re travelling for work, visiting family or taking a break, find a stay that feels right.
             </p>
           </div>
 
-          {/* Floating Frosted Glass Search Container hovering over hero image */}
-          <div className="mt-10 sm:mt-14 w-full">
+          <div className="mt-10 sm:mt-12 w-full">
             <SearchBar
               initialDestination="Abuja"
               initialPropertyType="All Types"
               initialGuests={2}
             />
           </div>
+
+          <p className="mt-6 text-[13.5px] sm:text-[14.5px] text-white/90 font-normal tracking-wide [text-shadow:0_1px_6px_rgba(0,0,0,0.75)]">
+            Carefully selected stays. Clear details. A more confident way to book.
+          </p>
         </div>
       </section>
 
-      {/* 2. Content Below The Fold: Pure White Background (#FFFFFF) for Maximum Readability */}
+      {/* 2. Featured Stays (Live Backend Inventory) */}
       <section className="bg-white py-14 sm:py-20">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
-          {/* Stays Explorer: Secondary Action Bar (Sliders/Filters, New first Sort, Grid vs Map) & Property Cards */}
           <StaysExplorer initialProperties={stays} />
         </div>
       </section>
 
-      {/* 3. Popular Destinations */}
-      <section className="bg-[#FAF9F6] py-16 sm:py-24 border-t border-[#F0EFEB]">
+      {/* 3. Why Stay with Ilé */}
+      <section className="ile-section-atmosphere py-16 sm:py-24 border-t border-border">
+        <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12 space-y-10 sm:space-y-12">
+          <div className="max-w-2xl space-y-2">
+            <span className="text-xs uppercase tracking-wider text-[#8B8B86] font-semibold">
+              Why stay with Ilé
+            </span>
+            <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl text-[#171717] font-normal tracking-tight">
+              Feel at home, wherever you go.
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
+            {benefits.map(({ icon: Icon, title, body }) => (
+              <div
+                key={title}
+                className="bg-white rounded-[12px] border border-[#E7E5E0] p-7 sm:p-8 space-y-3"
+              >
+                <div className="w-10 h-10 rounded-lg bg-[#EDF3F0] text-[#0B5D45] flex items-center justify-center">
+                  <Icon size={20} aria-hidden="true" />
+                </div>
+                <h3 className="text-[18px] font-semibold text-[#171717] tracking-tight">
+                  {title}
+                </h3>
+                <p className="text-[15px] text-[#4A4A45] leading-relaxed">
+                  {body}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Destinations */}
+      <section
+        id="destinations"
+        className="bg-white py-16 sm:py-24 border-t border-border scroll-mt-20"
+      >
         <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12 space-y-8 sm:space-y-10">
           <div className="flex items-end justify-between">
             <div>
@@ -86,13 +165,13 @@ export default async function HomePage() {
                 Destinations
               </span>
               <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl text-[#171717] font-normal mt-1">
-                Popular destinations
+                Where would you like to stay?
               </h2>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
-            {DESTINATIONS.map((dest) => (
+            {destinations.map((dest) => (
               <DestinationTile
                 key={dest.id}
                 id={dest.id}
@@ -108,11 +187,9 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 4. Host CTA */}
-      <div className="bg-white py-12 sm:py-16">
-        <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
-          <HostCTA />
-        </div>
+      {/* 5. Hosting with Ilé */}
+      <div className="ile-section-atmosphere py-8 sm:py-12 border-t border-border">
+        <HostCTA />
       </div>
     </div>
   );

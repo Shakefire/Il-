@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -60,7 +61,7 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
             lng: session.lng,
             checkIn: session.checkIn,
             checkOut: session.checkOut,
-            guests: session.guests,
+            guests: session.guestsExplicitlySet ? session.guests : null,
             type: session.propertyType,
             bedrooms: session.bedrooms,
             minPrice: session.minPrice,
@@ -119,8 +120,11 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: EditorialColors.background,
+        foregroundColor: EditorialColors.ink,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: const IleCircularBackButton(),
         title: InkWell(
           onTap: () async {
@@ -136,10 +140,14 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
             children: [
               Text(
                 session.destinationLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: AppTypography.cardTitle,
               ),
               Text(
                 '${session.datesLabel} · ${session.guestsLabel}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: AppTypography.caption,
               ),
             ],

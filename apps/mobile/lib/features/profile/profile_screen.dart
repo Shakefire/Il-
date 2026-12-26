@@ -130,7 +130,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       returnPath: AppRoutes.profile,
                       title: 'Welcome to Ilé',
                       message:
-                          'Sign in to manage reservations and messages. You can still browse stays and save them on this phone.',
+                          'Sign in to manage your stays and booking updates. You can still browse and save places you love.',
                       icon: Icons.person_outline_rounded,
                     )
                   : ListView(

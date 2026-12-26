@@ -554,7 +554,7 @@ export default function OwnerOnboardingWizard() {
       <div className="mb-8">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
           <div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-[#0B5D45]/10 text-[#0B5D45]">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold uppercase tracking-wider bg-sage text-emerald">
               <ShieldCheck className="w-4 h-4" /> Property Partner Onboarding
             </span>
             <h1 className="text-2xl sm:text-3xl font-display font-medium text-gray-900 mt-2">
@@ -682,7 +682,7 @@ export default function OwnerOnboardingWizard() {
       )}
 
       {/* STAGE CONTAINER */}
-      <div className="bg-white border border-[#E7E5E0] rounded-2xl shadow-sm p-6 sm:p-8">
+      <div className="bg-white border border-border rounded-[10px] shadow-ile-xs p-6 sm:p-8">
         {/* ─── STAGE 1: PROPERTY BUSINESS QUALIFICATION ─── */}
         {currentStage === 1 && (
           <div>
@@ -1544,7 +1544,7 @@ export default function OwnerOnboardingWizard() {
                     type="submit"
                     disabled={submitting}
                     onClick={handleSubmitApplication}
-                    className="px-8 py-3 rounded-xl bg-[#0B5D45] hover:bg-[#084936] text-white text-sm font-bold flex items-center gap-2 shadow-md transition-all"
+                    className="ile-btn-primary px-8"
                   >
                     {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Submit application →"}
                   </button>

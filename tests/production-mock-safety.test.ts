@@ -125,6 +125,6 @@ describe("production mock-mode safety", () => {
   it("health test-email debug route is production-gated", () => {
     const health = read("backend/src/modules/health/health.routes.ts")
     assert.match(health, /NODE_ENV === "production"/)
-    assert.match(health, /Not found/)
+    assert.match(health, /couldn.?t find that health check|NOT_FOUND/)
   })
 })

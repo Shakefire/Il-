@@ -5,6 +5,7 @@ import { getDb, schema } from "../../db/client";
 import {
   BOOKING_STATUS,
   ACTIVE_HOLD_STATUSES,
+  AVAILABILITY_BLOCK_TYPE,
   HOST_RESPONSE,
   CANCELLATION_REASON,
   HOST_RESPONSE_WINDOW_SECONDS,
@@ -13,6 +14,9 @@ import {
 } from "../../config/constants";
 import { parsePagination, paginatedResponse } from "../../lib/pagination";
 import { getPlatformCommissionRate, resolveStayPricing } from "../pricing/pricing.service";
+import { resolveStayPricingWithDiscount } from "../pricing/discount-pricing.service";
+import { promotionsService } from "../promotions/promotions.service";
+import { proposeRefundForGuestCancel } from "../finance/refund-calculator.service";
 import {
   bookingInitiatedEmail,
   bookingCancelledEmail,
@@ -27,9 +31,50 @@ import {
   dispatchLifecycleEmail,
   LIFECYCLE_EMAIL_EVENT,
 } from "../notifications/lifecycle-notify";
-import { notifyLifecycleEvent } from "../notifications/orchestrator";
+import { notifyLifecycleEvent, notifyUserEvent } from "../notifications/orchestrator";
 import { inboxService } from "../notifications/inbox.service";
+import { remindersService } from "../notifications/reminders.service";
+import {
+  formatCatalogueDate,
+  renderCatalogue,
+} from "../notifications/catalogue";
 import { recordBookingAudit } from "../../lib/booking-audit";
+import { inboxDeepLinkForGuestTrip } from "../../lib/deep-links";
+
+/** Fire-and-forget reminder sync — never throws into booking mutations. */
+const syncBookingRemindersSafe = (booking: {
+  id: string
+  guestId?: string | null
+  hostId?: string | null
+  status: string
+  checkInDate?: Date | string | null
+  checkOutDate?: Date | string | null
+  checkIn?: Date | string | null
+  checkOut?: Date | string | null
+  paymentDeadlineAt?: Date | string | null
+  hostDecisionDeadlineAt?: Date | string | null
+  propertyTitle?: string | null
+}, hostIdFallback?: string | null, propertyTitle?: string | null) => {
+  if (!booking.guestId) {
+    console.warn(`[Reminders] skip sync for booking ${booking.id}: missing guestId`)
+    return
+  }
+  void remindersService
+    .syncBookingReminders({
+      id: booking.id,
+      guestId: booking.guestId,
+      hostId: booking.hostId || hostIdFallback || "",
+      status: booking.status,
+      checkIn: booking.checkIn || booking.checkInDate || new Date(),
+      checkOut: booking.checkOut || booking.checkOutDate || new Date(),
+      paymentDeadlineAt: booking.paymentDeadlineAt,
+      hostDecisionDeadlineAt: booking.hostDecisionDeadlineAt,
+      propertyTitle: booking.propertyTitle || propertyTitle,
+    })
+    .catch((err) =>
+      console.warn(`[Reminders] sync failed for booking ${booking.id}:`, err)
+    )
+}
 import { redactBookingFinance, presentGuestCreateResult } from "../../lib/guest-finance-redaction";
 import { getStayDetails } from "./stay-details";
 
@@ -323,23 +368,78 @@ export const bookingsService = {
         }
       } catch {}
 
-      const pricing = resolveStayPricing({
+      const promoRows = await tx
+        .select()
+        .from(schema.propertyPromotions)
+        .where(
+          and(
+            eq(schema.propertyPromotions.propertyId, property.id),
+            eq(schema.propertyPromotions.status, "ACTIVE")
+          )
+        )
+      const priced = resolveStayPricingWithDiscount({
         pricePerNight: property.pricePerNight,
         hostBasePrice: property.hostBasePrice,
         nights,
         commissionRate: commissionPct / 100,
-      });
+        checkInDate: inDateStr,
+        checkOutDate: outDateStr,
+        promotions: promoRows.map((row) => ({
+          id: row.id,
+          propertyId: row.propertyId,
+          hostId: row.hostId,
+          name: row.name,
+          discountType: row.discountType,
+          discountValue: row.discountValue,
+          maxDiscountAmount: row.maxDiscountAmount,
+          minimumNights: row.minimumNights,
+          startDate: row.startDate,
+          endDate: row.endDate,
+          status: row.status,
+          createdAt: row.createdAt,
+        })),
+      })
 
-      const pricePerNight = pricing.guestNightlyAccommodationPrice;
-      const accommodationSubtotal = pricing.accommodationSubtotal;
-      const paystackFee = pricing.paystackFee;
-      const classicHostEarnings = pricing.hostEarnings;
-      // Phase 2: host entitlement is 100% of host base. The payout-% haircut is snapshotted
-      // for audit only and is not applied (that haircut was a second cut on top of commission).
-      const hostNetAmount = classicHostEarnings;
-      const hostCommissionAmount = pricing.platformCommission;
-      const totalAmount = pricing.totalGuestPayment;
+      const pricePerNight = priced.eligible
+        ? priced.discountedGuestNightly
+        : priced.guestNightlyAccommodationPrice
+      const accommodationSubtotal = priced.accommodationSubtotal
+      const paystackFeeEstimate = priced.paystackFee
+      // Snapshot fee estimate for display only when gross-up is disabled; actual fee from Paystack verify.
+      const paystackFee = priced.totalGuestPayment === priced.accommodationSubtotal ? 0 : priced.paystackFee
+      // Phase 2: host entitlement is 100% of (discounted) host share. Commission stays on host-set price.
+      const hostNetAmount = priced.hostNetAmount
+      const hostCommissionAmount = priced.hostCommissionAmount
+      const totalAmount = priced.totalGuestPayment
       const hostResponseDeadlineAt = new Date(nowDate.getTime() + HOST_RESPONSE_WINDOW_SECONDS * 1000);
+      let cancellationPolicySnapshot: string | null = null;
+      try {
+        const ttk =
+          typeof property.thingsToKnow === "string"
+            ? JSON.parse(property.thingsToKnow as string)
+            : property.thingsToKnow;
+        cancellationPolicySnapshot =
+          (ttk as any)?.cancellationPolicy || (ttk as any)?.cancellation_policy || "FLEXIBLE_48H";
+      } catch {
+        cancellationPolicySnapshot = "FLEXIBLE_48H";
+      }
+      void paystackFeeEstimate;
+
+      // Safe preview→book: never silently charge a different merchandise total
+      if (
+        parsed.clientSubmittedTotal != null &&
+        Number.isFinite(parsed.clientSubmittedTotal) &&
+        Math.round(Number(parsed.clientSubmittedTotal)) !== accommodationSubtotal
+      ) {
+        const mismatch: any = new Error(
+          "Price changed since your preview. Please review the updated total and try again."
+        )
+        mismatch.statusCode = 409
+        mismatch.code = "PRICE_CHANGED"
+        mismatch.serverAccommodationSubtotal = accommodationSubtotal
+        mismatch.discountAmount = priced.discountAmount
+        throw mismatch
+      }
 
       const bookingId = `book_${crypto.randomUUID()}`;
       const referenceCode = `ILE-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
@@ -372,20 +472,52 @@ export const bookingsService = {
           paystackFeeAmount: paystackFee,
           hostNetAmount,
           hostPayoutPct,
+                    cancellationPolicySnapshot,
+          checkInTimeSnapshot:
+            property.checkInTime ||
+            (typeof property.thingsToKnow === "object" && property.thingsToKnow
+              ? (property.thingsToKnow as any).checkInAfter
+              : null) ||
+            "2:00 PM",
+          checkOutTimeSnapshot:
+            property.checkOutTime ||
+            (typeof property.thingsToKnow === "object" && property.thingsToKnow
+              ? (property.thingsToKnow as any).checkOutBefore
+              : null) ||
+            "11:00 AM",
+          propertyTypeSnapshot: property.propertyType || null,
+          feeGrossupDisabled: totalAmount === accommodationSubtotal ? 1 : 0,
+          originalAccommodationSubtotal: priced.originalAccommodationSubtotal,
+          discountAmount: priced.discountAmount,
+          promotionId: priced.promotion?.id || null,
+          promotionName: priced.promotion?.name || null,
+          promotionDiscountType: priced.promotion ? String(priced.promotion.discountType) : null,
+          promotionDiscountValue: priced.promotion ? Number(priced.promotion.discountValue) : null,
+          promotionMaxDiscountAmount:
+            priced.promotion?.maxDiscountAmount != null
+              ? Number(priced.promotion.maxDiscountAmount)
+              : null,
+          promotionMinimumNights:
+            priced.promotion?.minimumNights != null
+              ? Number(priced.promotion.minimumNights)
+              : null,
+          discountCalcVersion: priced.calcVersion,
+          discountAppliedAt: priced.discountAmount > 0 ? nowDate : null,
+          discountSnapshotJson: JSON.stringify(priced.snapshot),
           status: BOOKING_STATUS.PENDING_HOST,
           hostResponseDeadlineAt,
           accessToken,
         })
         .returning();
 
-      // G. Soft inventory hold
+      // G. Soft inventory hold (temporary — NOT a confirmed reservation)
       await tx.insert(schema.availabilityBlocks).values({
         id: `block_${crypto.randomUUID()}`,
         propertyId: property.id,
         bookingId: booking.id,
         startDate: inDateStr,
         endDate: outDateStr,
-        type: "REQUEST_HOLD",
+        type: AVAILABILITY_BLOCK_TYPE.REQUEST_HOLD,
       });
 
       const enrichedBooking = {
@@ -411,30 +543,34 @@ export const bookingsService = {
           checkOut: booking.checkOutDate,
           totalAmount: booking.totalAmount,
           currency: booking.currency,
+          discountAmount: booking.discountAmount || 0,
+          originalAccommodationSubtotal: booking.originalAccommodationSubtotal || undefined,
         }),
         {
           userId: booking.guestId || session?.userId || null,
           phone: booking.guestPhone || null,
-          inboxTitle: "Booking request sent",
-          inboxBody: `Your request for ${property.title} was sent to the host. Reference ${booking.referenceCode}.`,
-          deepLink: `/trips`,
+          inboxTitle: renderCatalogue("GUEST_REQUEST_SUBMITTED", { property: property.title }).title,
+          inboxBody: renderCatalogue("GUEST_REQUEST_SUBMITTED", { property: property.title }).body,
+          deepLink: inboxDeepLinkForGuestTrip(booking.id),
           smsMessage: booking.guestPhone
-            ? `Ilé: Your booking request ${booking.referenceCode} was sent to the host. We'll update you when they respond.`
+            ? `Ilé: Your booking request for ${property.title} has been sent. We'll update you when the host responds.`
             : undefined,
         }
       )
 
       // Mandatory Transactional In-App Outbox: Persist guest notification directly in tx
       if (session?.userId) {
+        const guestMsg = renderCatalogue("GUEST_REQUEST_SUBMITTED", { property: property.title })
         const guestInboxKey = `booking:${booking.id}:${LIFECYCLE_EMAIL_EVENT.GUEST_REQUEST_SUBMITTED}:guest:inbox`;
         await inboxService.upsertInboxItem({
           userId: session.userId,
           eventType: LIFECYCLE_EMAIL_EVENT.GUEST_REQUEST_SUBMITTED,
-          title: "Booking request sent",
-          body: `Your request for ${property.title} was sent to the host. Reference ${booking.referenceCode}.`,
+          category: guestMsg.category,
+          title: guestMsg.title,
+          body: guestMsg.body,
           entityType: "booking",
           entityId: booking.id,
-          deepLink: `/trips`,
+          deepLink: inboxDeepLinkForGuestTrip(booking.id),
           idempotencyKey: guestInboxKey,
         }, tx);
       }
@@ -465,15 +601,22 @@ export const bookingsService = {
 
       if (host) {
         // Mandatory Transactional In-App Outbox: Persist host notification directly in tx
+        const hostMsg = renderCatalogue("HOST_REQUEST_RECEIVED", {
+          guest: booking.guestFirstName || "A guest",
+          property: property.title,
+          checkIn: formatCatalogueDate(booking.checkInDate),
+          checkOut: formatCatalogueDate(booking.checkOutDate),
+        })
         const hostInboxKey = `booking:${booking.id}:${LIFECYCLE_EMAIL_EVENT.HOST_REQUEST_RECEIVED}:host:inbox`;
         await inboxService.upsertInboxItem({
           userId: property.hostId,
           eventType: LIFECYCLE_EMAIL_EVENT.HOST_REQUEST_RECEIVED,
-          title: "New booking request",
-          body: `${booking.guestFirstName} requested ${property.title} (${booking.referenceCode}). Respond within 2 minutes.`,
+          category: hostMsg.category,
+          title: hostMsg.title,
+          body: hostMsg.body,
           entityType: "booking",
           entityId: booking.id,
-          deepLink: `/host/dashboard`,
+          deepLink: `/host/reservations/${booking.id}`,
           idempotencyKey: hostInboxKey,
         }, tx);
 
@@ -506,11 +649,11 @@ export const bookingsService = {
           {
             userId: property.hostId,
             phone: host.phone || null,
-            inboxTitle: "New booking request",
-            inboxBody: `${booking.guestFirstName} requested ${property.title} (${booking.referenceCode}). Respond within 2 minutes.`,
-            deepLink: `/host/dashboard`,
+            inboxTitle: hostMsg.title,
+            inboxBody: hostMsg.body,
+            deepLink: `/host/reservations/${booking.id}`,
             smsMessage: host.phone
-              ? `Ilé: New booking request ${booking.referenceCode} for ${property.title} from ${booking.guestFirstName}. Respond within 2 mins: https://ilestays.ng/host/dashboard`
+              ? `Ilé: ${booking.guestFirstName} requested ${property.title}. Please respond in your host account before it expires.`
               : undefined,
           }
         );
@@ -528,7 +671,8 @@ export const bookingsService = {
           paystackFee,
           hostCommissionPct: commissionPct,
           hostCommissionAmount,
-          classicHostEarnings,
+          /** @deprecated alias of hostNetAmount for older clients */
+          classicHostEarnings: hostNetAmount,
           hostPayoutPct,
           hostNetAmount,
           totalAmount,
@@ -550,7 +694,9 @@ export const bookingsService = {
     const db = getDb();
     const now = new Date();
 
-    return await db.transaction(async (tx) => {
+    // Commit cancel-on-timeout inside the transaction, then surface 409 after
+    // commit — throwing inside the tx previously rolled back the expire writes.
+    const outcome = await db.transaction(async (tx) => {
       const [booking] = await tx
         .select()
         .from(schema.bookings)
@@ -582,6 +728,7 @@ export const bookingsService = {
         booking.hostResponse === HOST_RESPONSE.ACCEPTED
       ) {
         return {
+          kind: "ok" as const,
           booking,
           paymentDeadlineAt: booking.paymentDeadlineAt,
           idempotent: true,
@@ -619,10 +766,7 @@ export const bookingsService = {
         await tx
           .delete(schema.availabilityBlocks)
           .where(eq(schema.availabilityBlocks.bookingId, bookingId));
-        const err: any = new Error("Host response window has expired.");
-        err.statusCode = 409;
-        err.code = "HOST_WINDOW_EXPIRED";
-        throw err;
+        return { kind: "host_window_expired" as const, bookingId };
       }
 
       const paymentDeadlineAt = new Date(now.getTime() + PAYMENT_WINDOW_MINUTES * 60 * 1000);
@@ -652,23 +796,29 @@ export const bookingsService = {
         throw err;
       }
 
-      // Keep hold; upgrade block type for clarity
+      // Keep temporary hold — host accept is NOT confirmation.
+      // Only Paystack verify upgrades the block to RESERVATION.
       await tx
         .update(schema.availabilityBlocks)
-        .set({ type: "RESERVATION" })
+        .set({ type: AVAILABILITY_BLOCK_TYPE.PAYMENT_HOLD })
         .where(eq(schema.availabilityBlocks.bookingId, bookingId));
 
       // Mandatory Transactional In-App Outbox: Persist host acceptance for guest
+      const acceptedMsg = renderCatalogue("GUEST_HOST_ACCEPTED", {
+        property: property.title,
+        deadline: formatCatalogueDate(paymentDeadlineAt),
+      })
       if (booking.guestId) {
         const guestAcceptKey = `booking:${booking.id}:${LIFECYCLE_EMAIL_EVENT.GUEST_HOST_ACCEPTED}:guest:inbox`;
         await inboxService.upsertInboxItem({
           userId: booking.guestId,
           eventType: LIFECYCLE_EMAIL_EVENT.GUEST_HOST_ACCEPTED,
-          title: "Host accepted — proceed to payment",
-          body: `Proceed to payment for ${property.title} (${booking.referenceCode}) before the deadline.`,
+          category: acceptedMsg.category,
+          title: acceptedMsg.title,
+          body: acceptedMsg.body,
           entityType: "booking",
           entityId: booking.id,
-          deepLink: `/trips`,
+          deepLink: inboxDeepLinkForGuestTrip(booking.id),
           idempotencyKey: guestAcceptKey,
         }, tx);
       }
@@ -692,11 +842,24 @@ export const bookingsService = {
         {
           userId: booking.guestId,
           phone: booking.guestPhone,
-          inboxTitle: "Host accepted — proceed to payment",
-          inboxBody: `Proceed to payment for ${property.title} (${booking.referenceCode}) before the deadline.`,
-          deepLink: `/trips`,
-          smsMessage: `Ilé: Host accepted ${booking.referenceCode}. Proceed to payment to confirm your stay.`,
+          inboxTitle: acceptedMsg.title,
+          inboxBody: acceptedMsg.body,
+          deepLink: inboxDeepLinkForGuestTrip(booking.id),
+          smsMessage: `Ilé: Your request for ${property.title} was accepted. Complete payment before the deadline to confirm your stay.`,
         }
+      )
+
+      syncBookingRemindersSafe(
+        {
+          id: booking.id,
+          guestId: booking.guestId,
+          status: BOOKING_STATUS.PAYMENT_PENDING,
+          checkInDate: booking.checkInDate,
+          checkOutDate: booking.checkOutDate,
+          paymentDeadlineAt,
+        },
+        property.hostId,
+        property.title
       )
 
       recordBookingAudit({
@@ -710,11 +873,25 @@ export const bookingsService = {
       })
 
       return {
+        kind: "ok" as const,
         booking: updated,
         paymentDeadlineAt,
         idempotent: false,
       };
     });
+
+    if (outcome.kind === "host_window_expired") {
+      const err: any = new Error("Host response window has expired.");
+      err.statusCode = 409;
+      err.code = "HOST_WINDOW_EXPIRED";
+      throw err;
+    }
+
+    return {
+      booking: outcome.booking,
+      paymentDeadlineAt: outcome.paymentDeadlineAt,
+      idempotent: outcome.idempotent,
+    };
   },
 
   /**
@@ -796,14 +973,20 @@ export const bookingsService = {
         await inboxService.upsertInboxItem({
           userId: booking.guestId,
           eventType: LIFECYCLE_EMAIL_EVENT.GUEST_HOST_DECLINED,
-          title: "Host declined your request",
-          body: `Your request for ${property.title} (${booking.referenceCode}) was declined. Browse similar stays.`,
+          title: renderCatalogue("GUEST_HOST_DECLINED", { property: property.title }).title,
+          body: renderCatalogue("GUEST_HOST_DECLINED", { property: property.title }).body,
           entityType: "booking",
           entityId: booking.id,
-          deepLink: `/trips`,
+          deepLink: inboxDeepLinkForGuestTrip(booking.id),
           idempotencyKey: guestDeclineKey,
         }, tx);
       }
+
+      void remindersService
+        .cancelForEntity("booking", booking.id)
+        .catch((err) =>
+          console.warn(`[Reminders] cancel on decline failed for ${booking.id}:`, err)
+        )
 
       dispatchLifecycleEmail(
         booking.id,
@@ -821,10 +1004,10 @@ export const bookingsService = {
         {
           userId: booking.guestId,
           phone: booking.guestPhone,
-          inboxTitle: "Host declined your request",
-          inboxBody: `Your request for ${property.title} (${booking.referenceCode}) was declined. Browse similar stays.`,
-          deepLink: `/trips`,
-          smsMessage: `Ilé: Host declined ${booking.referenceCode}. Open the app to see similar stays.`,
+          inboxTitle: renderCatalogue("GUEST_HOST_DECLINED", { property: property.title }).title,
+          inboxBody: renderCatalogue("GUEST_HOST_DECLINED", { property: property.title }).body,
+          deepLink: inboxDeepLinkForGuestTrip(booking.id),
+          smsMessage: `Ilé: Your request for ${property.title} wasn't accepted. You haven't been charged.`,
         }
       )
 
@@ -965,44 +1148,63 @@ export const bookingsService = {
           .delete(schema.availabilityBlocks)
           .where(eq(schema.availabilityBlocks.bookingId, row.id));
 
-        return updated;
+        const [prop] = await tx
+          .select({ title: schema.properties.title })
+          .from(schema.properties)
+          .where(eq(schema.properties.id, updated.propertyId))
+          .limit(1);
+
+        // Persist inbox in the same commit so guests see the update without waiting
+        // for the expire worker's post-commit fire-and-forget fan-out.
+        if (updated.guestId) {
+          const inboxKey = `booking:${updated.id}:${LIFECYCLE_EMAIL_EVENT.GUEST_HOST_WINDOW_EXPIRED}:guest:inbox`;
+          await inboxService.upsertInboxItem({
+            userId: updated.guestId,
+            eventType: LIFECYCLE_EMAIL_EVENT.GUEST_HOST_WINDOW_EXPIRED,
+            title: renderCatalogue("GUEST_HOST_WINDOW_EXPIRED", { property: prop?.title || "your stay" }).title,
+            body: renderCatalogue("GUEST_HOST_WINDOW_EXPIRED", { property: prop?.title || "your stay" }).body,
+            entityType: "booking",
+            entityId: updated.id,
+            deepLink: inboxDeepLinkForGuestTrip(updated.id),
+            idempotencyKey: inboxKey,
+          }, tx);
+        }
+
+        return { updated, propertyTitle: prop?.title || "Ilé Property" };
       });
 
       if (result) {
-        expiredIds.push(result.id);
+        expiredIds.push(result.updated.id);
         hostExpired += 1;
-        const [prop] = await db
-          .select({ title: schema.properties.title })
-          .from(schema.properties)
-          .where(eq(schema.properties.id, result.propertyId))
-          .limit(1);
+        const expiredBooking = result.updated;
+        const propertyTitle = result.propertyTitle;
         dispatchLifecycleEmail(
-          result.id,
+          expiredBooking.id,
           LIFECYCLE_EMAIL_EVENT.GUEST_HOST_WINDOW_EXPIRED,
           "guest",
           guestHostWindowExpiredEmail({
-            guestName: `${result.guestFirstName} ${result.guestLastName}`,
-            guestEmail: result.guestEmail,
-            propertyTitle: prop?.title || "Ilé Property",
-            referenceCode: result.referenceCode,
-            checkIn: result.checkInDate,
-            checkOut: result.checkOutDate,
+            guestName: `${expiredBooking.guestFirstName} ${expiredBooking.guestLastName}`,
+            guestEmail: expiredBooking.guestEmail,
+            propertyTitle,
+            referenceCode: expiredBooking.referenceCode,
+            checkIn: expiredBooking.checkInDate,
+            checkOut: expiredBooking.checkOutDate,
           }),
           {
-            userId: result.guestId,
-            phone: result.guestPhone,
-            inboxTitle: "Booking request timed out",
-            inboxBody: `The host did not respond in time for ${prop?.title || "your stay"}. Browse similar available stays now.`,
-            deepLink: `/trips`,
-            smsMessage: result.guestPhone
-              ? `Ilé: Booking request ${result.referenceCode} timed out. Open the app to view similar available stays.`
+            userId: expiredBooking.guestId,
+            phone: expiredBooking.guestPhone,
+            inboxTitle: renderCatalogue("GUEST_HOST_WINDOW_EXPIRED", { property: propertyTitle }).title,
+            inboxBody: renderCatalogue("GUEST_HOST_WINDOW_EXPIRED", { property: propertyTitle }).body,
+            deepLink: inboxDeepLinkForGuestTrip(expiredBooking.id),
+            smsMessage: expiredBooking.guestPhone
+              ? `Ilé: Your request for ${propertyTitle} expired because the host didn't respond in time.`
               : undefined,
           }
         );
         recordBookingAudit({
           action: "HOST_WINDOW_EXPIRED",
-          bookingId: result.id,
-          details: { referenceCode: result.referenceCode },
+          bookingId: expiredBooking.id,
+          details: { referenceCode: expiredBooking.referenceCode },
         });
       }
     }
@@ -1056,44 +1258,61 @@ export const bookingsService = {
               )
             );
 
-          return updated;
+          const [prop] = await tx
+            .select({ title: schema.properties.title })
+            .from(schema.properties)
+            .where(eq(schema.properties.id, updated.propertyId))
+            .limit(1);
+
+          if (updated.guestId) {
+            const inboxKey = `booking:${updated.id}:${LIFECYCLE_EMAIL_EVENT.GUEST_PAYMENT_WINDOW_EXPIRED}:guest:inbox`;
+            await inboxService.upsertInboxItem({
+              userId: updated.guestId,
+              eventType: LIFECYCLE_EMAIL_EVENT.GUEST_PAYMENT_WINDOW_EXPIRED,
+              title: renderCatalogue("GUEST_PAYMENT_WINDOW_EXPIRED", { property: prop?.title || "your stay" }).title,
+              body: renderCatalogue("GUEST_PAYMENT_WINDOW_EXPIRED", { property: prop?.title || "your stay" }).body,
+              entityType: "booking",
+              entityId: updated.id,
+              deepLink: inboxDeepLinkForGuestTrip(updated.id),
+              idempotencyKey: inboxKey,
+            }, tx);
+          }
+
+          return { updated, propertyTitle: prop?.title || "Ilé Property" };
         });
 
         if (result) {
-          expiredIds.push(result.id);
+          expiredIds.push(result.updated.id);
           paymentExpired += 1;
-          const [prop] = await db
-            .select({ title: schema.properties.title })
-            .from(schema.properties)
-            .where(eq(schema.properties.id, result.propertyId))
-            .limit(1);
+          const expiredBooking = result.updated;
+          const propertyTitle = result.propertyTitle;
           dispatchLifecycleEmail(
-            result.id,
+            expiredBooking.id,
             LIFECYCLE_EMAIL_EVENT.GUEST_PAYMENT_WINDOW_EXPIRED,
             "guest",
             guestPaymentWindowExpiredEmail({
-              guestName: `${result.guestFirstName} ${result.guestLastName}`,
-              guestEmail: result.guestEmail,
-              propertyTitle: prop?.title || "Ilé Property",
-              referenceCode: result.referenceCode,
-              checkIn: result.checkInDate,
-              checkOut: result.checkOutDate,
+              guestName: `${expiredBooking.guestFirstName} ${expiredBooking.guestLastName}`,
+              guestEmail: expiredBooking.guestEmail,
+              propertyTitle,
+              referenceCode: expiredBooking.referenceCode,
+              checkIn: expiredBooking.checkInDate,
+              checkOut: expiredBooking.checkOutDate,
             }),
             {
-              userId: result.guestId,
-              phone: result.guestPhone,
-              inboxTitle: "Payment window expired",
-              inboxBody: `Your 10-minute hold for ${prop?.title || "your stay"} (${result.referenceCode}) has expired. Dates have been released.`,
-              deepLink: `/trips`,
-              smsMessage: result.guestPhone
-                ? `Ilé: Payment window for ${result.referenceCode} has expired. Dates have been released.`
+              userId: expiredBooking.guestId,
+              phone: expiredBooking.guestPhone,
+              inboxTitle: renderCatalogue("GUEST_PAYMENT_WINDOW_EXPIRED", { property: propertyTitle }).title,
+              inboxBody: renderCatalogue("GUEST_PAYMENT_WINDOW_EXPIRED", { property: propertyTitle }).body,
+              deepLink: inboxDeepLinkForGuestTrip(expiredBooking.id),
+              smsMessage: expiredBooking.guestPhone
+                ? `Ilé: Your payment time for ${expiredBooking.referenceCode} has expired. If you were charged, contact support before paying again.`
                 : undefined,
             }
           );
           recordBookingAudit({
             action: "PAYMENT_WINDOW_EXPIRED",
-            bookingId: result.id,
-            details: { referenceCode: result.referenceCode },
+            bookingId: expiredBooking.id,
+            details: { referenceCode: expiredBooking.referenceCode },
           });
         }
       }
@@ -1111,6 +1330,80 @@ export const bookingsService = {
       bookingIds: expiredIds,
       hostExpired,
       paymentExpired,
+    };
+  },
+
+  /**
+   * Authoritative guest-facing cancel/refund estimate (REF-C).
+   * Estimate only — not a completed refund. Clients must not invent REF formulas.
+   */
+  async getGuestRefundEstimate(bookingId: string, authorizedUserIdOrToken: string) {
+    const db = getDb();
+    const [booking] = await db
+      .select()
+      .from(schema.bookings)
+      .where(eq(schema.bookings.id, bookingId))
+      .limit(1);
+    if (!booking) {
+      const err: any = new Error("Booking not found");
+      err.statusCode = 404;
+      throw err;
+    }
+    const isOwner =
+      booking.guestId === authorizedUserIdOrToken ||
+      booking.accessToken === authorizedUserIdOrToken;
+    if (!isOwner) {
+      const err: any = new Error("Not authorized to view this booking refund estimate");
+      err.statusCode = 403;
+      throw err;
+    }
+    const prior = await db
+      .select({
+        status: schema.refunds.status,
+        amount: schema.refunds.refundableAmount,
+      })
+      .from(schema.refunds)
+      .where(eq(schema.refunds.bookingId, booking.id));
+    const consuming = ["SUCCESSFUL", "PROCESSED", "PENDING", "RECONCILIATION_REQUIRED", "REQUESTED", "APPROVED"];
+    const priorRefundedAmount = prior
+      .filter((r) => consuming.includes(r.status))
+      .reduce((sum, r) => sum + (r.amount || 0), 0);
+    const proposed = proposeRefundForGuestCancel({
+      booking,
+      cancelledAt: new Date(),
+      priorRefundedAmount,
+    });
+    const openRefund = prior.find((r) =>
+      ["REQUESTED", "APPROVED", "PENDING", "RECONCILIATION_REQUIRED"].includes(r.status)
+    );
+    return {
+      bookingId: booking.id,
+      bookingReference: booking.referenceCode,
+      bookingStatus: booking.status,
+      isEstimate: true,
+      isCompletedRefund: false,
+      refundMethod: proposed.method,
+      refundPercent: proposed.percent,
+      estimatedRefundableAmount: proposed.refundAmount,
+      nonRefundableProcessingFee: proposed.nonRefundableProcessingFee,
+      calculationBase: proposed.calculationBase,
+      formulaLabel: proposed.formulaLabel,
+      policyName: proposed.policyName,
+      policyWindowLabel: proposed.windowLabel,
+      cancellationPolicySnapshot: booking.cancellationPolicySnapshot || proposed.policyName,
+      merchandise: booking.accommodationSubtotal,
+      accommodation: booking.hostNetAmount,
+      ileFees: booking.hostCommissionAmount,
+      paystackFee: booking.paystackFeeAmount,
+      grossPaid: booking.totalAmount,
+      exclusions: [
+        "Paystack fees are excluded from REF-C (cancellation policy) refunds",
+        "Ilé platform fees are excluded from REF-C refund base",
+        "This estimate is not a completed refund — admin executes Paystack refunds",
+      ],
+      openRefundStatus: openRefund?.status || null,
+      message:
+        "Estimate only. Cancelling a paid stay opens a refund request for Ilé admin review; it does not instantly refund your card.",
     };
   },
 
@@ -1176,12 +1469,11 @@ export const bookingsService = {
 
       let refund = existingOpen;
       if (!refund) {
-        const grossPaid = booking.totalAmount || 0;
-        const recordedFee =
-          typeof booking.paystackFeeAmount === "number" && booking.paystackFeeAmount > 0
-            ? booking.paystackFeeAmount
-            : 0;
-        const refundableAmount = Math.max(0, grossPaid - recordedFee);
+        const cancelledAt = new Date();
+        const proposed = proposeRefundForGuestCancel({
+          booking,
+          cancelledAt,
+        });
         const refundId = `ref_guest_${crypto.randomUUID()}`;
         const [inserted] = await db
           .insert(schema.refunds)
@@ -1189,17 +1481,39 @@ export const bookingsService = {
             id: refundId,
             bookingId: booking.id,
             guestId: booking.guestId,
-            grossPaid,
-            nonRefundableProcessingFee: recordedFee,
-            refundableAmount,
+            grossPaid: booking.totalAmount || proposed.calculationBase,
+            nonRefundableProcessingFee: proposed.nonRefundableProcessingFee,
+            refundableAmount: proposed.refundAmount,
             currency: booking.currency || "NGN",
             status: "REQUESTED",
+            refundMethod: proposed.method,
+            refundPercent: proposed.percent,
+            calculationBase: proposed.calculationBase,
+            policyName: proposed.policyName,
+            cancelledAt,
+            checkInAt: booking.checkInDate,
             reason: reason || CANCELLATION_REASON.GUEST_REFUND_REQUESTED_AFTER_PAYMENT,
             adminNotes:
-              "Guest requested cancellation after payment. Booking remains CONFIRMED until admin processes refund. Guest cannot execute Paystack refund.",
+              `Guest cancel → ${proposed.formulaLabel}. Booking remains CONFIRMED until admin processes refund.`,
           })
           .returning();
         refund = inserted;
+
+        // FREEZE-1: freeze unpaid host entitlements for this booking only
+        await db
+          .update(schema.payouts)
+          .set({
+            frozenReason: "REFUND_REQUESTED",
+            frozenAt: cancelledAt,
+            frozenByRefundId: refundId,
+            updatedAt: cancelledAt,
+          })
+          .where(
+            and(
+              eq(schema.payouts.bookingId, booking.id),
+              inArray(schema.payouts.status, ["HELD", "READY_FOR_PAYOUT"])
+            )
+          );
 
         recordBookingAudit({
           action: "REFUND_REQUESTED",
@@ -1207,13 +1521,68 @@ export const bookingsService = {
           userId: booking.guestId || null,
           details: {
             refundId,
-            grossPaid,
-            recordedPaystackFee: recordedFee,
-            refundableAmount,
+            method: proposed.method,
+            percent: proposed.percent,
+            refundableAmount: proposed.refundAmount,
+            policyName: proposed.policyName,
+            windowLabel: proposed.windowLabel,
             bookingStatusKept: booking.status,
             source: "GUEST_CANCEL_AFTER_PAYMENT",
+            freezeApplied: true,
           },
         });
+
+        // Notify host that the guest cancelled the confirmed stay (refund pending admin).
+        const [hostProp] = await db
+          .select({ title: schema.properties.title, hostId: schema.properties.hostId })
+          .from(schema.properties)
+          .where(eq(schema.properties.id, booking.propertyId))
+          .limit(1)
+        if (hostProp?.hostId) {
+          const cancelMsg = renderCatalogue("GUEST_CANCELLED_CONFIRMED", {
+            guest: booking.guestFirstName || "A guest",
+            property: hostProp.title || "your property",
+          })
+          notifyUserEvent({
+            userId: hostProp.hostId,
+            event: LIFECYCLE_EMAIL_EVENT.GUEST_CANCELLED_CONFIRMED,
+            entityType: "booking",
+            entityId: booking.id,
+            category: cancelMsg.category,
+            channels: {
+              category: cancelMsg.category,
+              inbox: {
+                userId: hostProp.hostId,
+                title: cancelMsg.title,
+                body: cancelMsg.body,
+                deepLink: `/host/reservations/${booking.id}`,
+              },
+              push: true,
+            },
+          })
+          const guestRefundMsg = renderCatalogue("BOOKING_REFUND_PROCESSING", {
+            property: hostProp.title || "your stay",
+          })
+          if (booking.guestId) {
+            notifyUserEvent({
+              userId: booking.guestId,
+              event: "BOOKING_REFUND_PROCESSING",
+              entityType: "refund",
+              entityId: refundId,
+              category: guestRefundMsg.category,
+              channels: {
+                category: guestRefundMsg.category,
+                inbox: {
+                  userId: booking.guestId,
+                  title: guestRefundMsg.title,
+                  body: guestRefundMsg.body,
+                  deepLink: inboxDeepLinkForGuestTrip(booking.id),
+                },
+                push: true,
+              },
+            })
+          }
+        }
       }
 
       const err: any = new Error(
@@ -1226,7 +1595,11 @@ export const bookingsService = {
         status: refund.status,
         refundableAmount: refund.refundableAmount,
         nonRefundableProcessingFee: refund.nonRefundableProcessingFee,
+        refundMethod: refund.refundMethod,
+        refundPercent: refund.refundPercent,
         reason: refund.reason,
+        isEstimate: false,
+        isCompletedRefund: false,
       };
       err.bookingStatus = booking.status;
       throw err;
@@ -1299,6 +1672,12 @@ export const bookingsService = {
           )
         );
 
+      void remindersService
+        .cancelForEntity("booking", booking.id)
+        .catch((err) =>
+          console.warn(`[Reminders] cancel on booking cancel failed for ${booking.id}:`, err)
+        );
+
       dispatchLifecycleEmail(
         booking.id,
         LIFECYCLE_EMAIL_EVENT.GUEST_CANCELLED_BEFORE_PAYMENT,
@@ -1316,11 +1695,11 @@ export const bookingsService = {
         {
           userId: booking.guestId,
           phone: booking.guestPhone,
-          inboxTitle: "Booking request cancelled",
-          inboxBody: `Your booking request for ${prop?.title || "your stay"} (${booking.referenceCode}) was cancelled. No charges were made.`,
-          deepLink: `/trips`,
+          inboxTitle: renderCatalogue("GUEST_CANCELLED_BEFORE_PAYMENT", { property: prop?.title || "your stay" }).title,
+          inboxBody: renderCatalogue("GUEST_CANCELLED_BEFORE_PAYMENT", { property: prop?.title || "your stay" }).body,
+          deepLink: inboxDeepLinkForGuestTrip(booking.id),
           smsMessage: booking.guestPhone
-            ? `Ilé: Booking request ${booking.referenceCode} was cancelled. No payment was collected.`
+            ? `Ilé: Your booking request ${booking.referenceCode} was cancelled. You haven't been charged.`
             : undefined,
         }
       );
@@ -1336,6 +1715,112 @@ export const bookingsService = {
 
       return { success: true, message: "Booking cancelled and dates released.", booking: updated };
     });
+  },
+
+  /**
+   * Authoritative stay quote (same engine as createBooking). Public.
+   */
+  async quoteStay(params: {
+    propertyId: string
+    checkInDate: string
+    checkOutDate: string
+    guestCount?: number
+  }) {
+    const checkInDate = params.checkInDate
+    const checkOutDate = params.checkOutDate
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(checkInDate) || !/^\d{4}-\d{2}-\d{2}$/.test(checkOutDate)) {
+      const err: any = new Error("Invalid date format. Use YYYY-MM-DD.")
+      err.statusCode = 400
+      throw err
+    }
+    if (checkOutDate <= checkInDate) {
+      const err: any = new Error("Check-out must be after check-in.")
+      err.statusCode = 400
+      throw err
+    }
+    const nights = Math.round(
+      (new Date(`${checkOutDate}T00:00:00Z`).getTime() -
+        new Date(`${checkInDate}T00:00:00Z`).getTime()) /
+        86400000
+    )
+    const db = getDb()
+    const normalizedPropId = params.propertyId.replace("prop-", "prop_")
+    const [property] = await db
+      .select()
+      .from(schema.properties)
+      .where(
+        and(
+          or(
+            eq(schema.properties.id, params.propertyId),
+            eq(schema.properties.slug, params.propertyId),
+            sql`LOWER(${schema.properties.slug}) = LOWER(${params.propertyId})`,
+            like(schema.properties.id, `%${normalizedPropId}%`),
+            like(schema.properties.id, `%${params.propertyId}%`)
+          ),
+          eq(schema.properties.status, "PUBLISHED")
+        )
+      )
+      .limit(1)
+    if (!property) {
+      const err: any = new Error("Property not found or not published.")
+      err.statusCode = 404
+      throw err
+    }
+    if (params.guestCount != null && params.guestCount > property.maxGuests) {
+      const err: any = new Error(
+        `Guest count exceeds property maximum of ${property.maxGuests}.`
+      )
+      err.statusCode = 400
+      throw err
+    }
+    const minNights = property.minimumNights || 1
+    if (nights < minNights) {
+      const err: any = new Error(
+        `Minimum stay for this property is ${minNights} night${minNights > 1 ? "s" : ""}.`
+      )
+      err.statusCode = 400
+      throw err
+    }
+    const availability = await this.checkAvailability(property.id, checkInDate, checkOutDate)
+    const commissionRate = await getPlatformCommissionRate()
+    const promotions = await promotionsService.listActiveCandidates(property.id)
+    const priced = resolveStayPricingWithDiscount({
+      pricePerNight: property.pricePerNight,
+      hostBasePrice: property.hostBasePrice,
+      nights,
+      commissionRate,
+      checkInDate,
+      checkOutDate,
+      promotions,
+    })
+    return {
+      propertyId: property.id,
+      checkInDate,
+      checkOutDate,
+      nights,
+      available: availability.available,
+      currency: "NGN",
+      listNightlyPrice: priced.guestNightlyAccommodationPrice,
+      discountedNightlyPrice: priced.eligible ? priced.discountedGuestNightly : null,
+      originalAccommodationSubtotal: priced.originalAccommodationSubtotal,
+      discountAmount: priced.discountAmount,
+      accommodationSubtotal: priced.accommodationSubtotal,
+      paystackFeeEstimate: priced.paystackFee,
+      /** Merchandise the guest will be charged (authoritative for checkout). */
+      merchandiseTotal: priced.accommodationSubtotal,
+      estimatedTotalWithGatewayFee: priced.accommodationSubtotal + priced.paystackFee,
+      promotion: priced.promotion
+        ? {
+            id: priced.promotion.id,
+            name: priced.promotion.name,
+            discountType: priced.promotion.discountType,
+            discountValue: priced.promotion.discountValue,
+          }
+        : null,
+      discountEligible: priced.eligible,
+      calcVersion: priced.calcVersion,
+      calculatedAt: priced.calculatedAt,
+    }
   },
 
   /**
@@ -1657,11 +2142,11 @@ export const bookingsService = {
           {
             userId: booking.guestId,
             phone: booking.guestPhone,
-            inboxTitle: "Booking request timed out",
-            inboxBody: `The host did not respond in time for ${property?.title || "your stay"}. Browse similar available stays now.`,
-            deepLink: `/trips`,
+            inboxTitle: renderCatalogue("GUEST_HOST_WINDOW_EXPIRED", { property: property?.title || "your stay" }).title,
+            inboxBody: renderCatalogue("GUEST_HOST_WINDOW_EXPIRED", { property: property?.title || "your stay" }).body,
+            deepLink: inboxDeepLinkForGuestTrip(booking.id),
             smsMessage: booking.guestPhone
-              ? `Ilé: Booking request ${booking.referenceCode} timed out. Open the app to view similar available stays.`
+              ? `Ilé: Your request ${booking.referenceCode} expired because the host didn't respond in time.`
               : undefined,
           }
         );
@@ -1672,10 +2157,11 @@ export const bookingsService = {
             event: "HOST_REQUEST_EXPIRED",
             recipientRole: "host",
             channels: {
+              category: "booking",
               inbox: {
                 userId: property.hostId,
-                title: "Booking request expired",
-                body: `The request for ${property?.title || "your property"} (${booking.referenceCode}) expired because it was not answered in time.`,
+                title: renderCatalogue("HOST_REQUEST_EXPIRED", { property: property?.title || "your property" }).title,
+                body: renderCatalogue("HOST_REQUEST_EXPIRED", { property: property?.title || "your property" }).body,
                 deepLink: `/host/dashboard`,
               },
               push: true,
@@ -1742,11 +2228,11 @@ export const bookingsService = {
           {
             userId: booking.guestId,
             phone: booking.guestPhone,
-            inboxTitle: "Payment window ended",
-            inboxBody: `The payment window for ${property?.title || "your stay"} (${booking.referenceCode}) ended. The hold on these dates has been released.`,
-            deepLink: `/trips`,
+            inboxTitle: renderCatalogue("GUEST_PAYMENT_WINDOW_EXPIRED", { property: property?.title || "your stay" }).title,
+            inboxBody: renderCatalogue("GUEST_PAYMENT_WINDOW_EXPIRED", { property: property?.title || "your stay" }).body,
+            deepLink: inboxDeepLinkForGuestTrip(booking.id),
             smsMessage: booking.guestPhone
-              ? `Ilé: Payment window for ${booking.referenceCode} expired. The dates have been released.`
+              ? `Ilé: Your payment time for ${booking.referenceCode} has expired. If you were charged, contact support before paying again.`
               : undefined,
           }
         );
@@ -2073,8 +2559,12 @@ export const bookingsService = {
     return paginatedResponse(enriched, total, params);
   },
 
-  async getBookingContact(bookingIdOrRef: string, authorizedUserId?: string) {
-    const stay = await getStayDetails(bookingIdOrRef, authorizedUserId || "");
+  async getBookingContact(
+    bookingIdOrRef: string,
+    authorizedUserId?: string | null,
+    accessToken?: string | null
+  ) {
+    const stay = await getStayDetails(bookingIdOrRef, authorizedUserId || null, accessToken || null);
     return {
       ...stay,
       bookingReference: stay.reference,

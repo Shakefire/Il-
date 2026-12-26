@@ -15,7 +15,10 @@ export async function GET(
 
   const session = authenticateNextRequest(req);
   const { searchParams } = new URL(req.url);
-  const token = searchParams.get("token") || req.headers.get("x-access-token");
+  const token =
+    searchParams.get("token") ||
+    searchParams.get("accessToken") ||
+    req.headers.get("x-access-token");
   const guestEmailParam = searchParams.get("email");
 
   try {

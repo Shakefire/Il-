@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { motion, AnimatePresence } from "framer-motion";
+import BrandLogo from "@/components/BrandLogo";
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -55,10 +56,18 @@ export default function Navbar() {
       }
     };
     void loadUnread();
-    const timer = window.setInterval(loadUnread, 60000);
+    // Short poll while authenticated + tab visible; pause when hidden.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadUnread();
+    }, 12000);
+    const onVis = () => {
+      if (document.visibilityState === "visible") void loadUnread();
+    };
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [mounted, isAuthenticated]);
 
@@ -105,12 +114,10 @@ export default function Navbar() {
         {/* Brand Logo - Routes to /host/dashboard for host, /admin for admin, / for marketplace */}
         <Link
           href={isAdmin ? "/admin" : isHost ? "/host/dashboard" : "/"}
-          className="flex items-center gap-2 group"
+          className="flex items-center gap-2.5 group"
+          aria-label="Ilé home"
         >
-          <span className="font-display text-2xl sm:text-3xl tracking-tight text-white font-normal">
-            Ilé
-          </span>
-          <span className="w-2 h-2 rounded-full bg-[#0B5D45] mt-1 group-hover:scale-125 transition-transform" />
+          <BrandLogo size={40} tone="light" />
         </Link>
 
         {/* Main Nav (Center) */}
@@ -156,29 +163,50 @@ export default function Navbar() {
               </Link>
             </>
           ) : (
-            /* Marketplace Public Navigation */
+            /* Public nav: Stays, Destinations, For Hosts, About Us, Help */
             <>
               <Link
-                href="/"
+                href="/search"
                 className={`transition-colors py-2 relative hover:text-white ${
-                  isHomeActive ? "text-white font-semibold" : ""
+                  isSearchActive || isHomeActive ? "text-white font-semibold" : ""
                 }`}
               >
-                <span>Home</span>
-                {isHomeActive && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-white rounded-full" />
+                <span>Stays</span>
+                {(isSearchActive || isHomeActive) && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-white rounded-sm" />
                 )}
               </Link>
 
               <Link
-                href="/search"
+                href="/#destinations"
+                className="transition-colors py-2 relative hover:text-white"
+              >
+                <span>Destinations</span>
+              </Link>
+
+              <Link
+                href="/host"
                 className={`transition-colors py-2 relative hover:text-white ${
-                  isSearchActive ? "text-white font-semibold" : ""
+                  pathname === "/host" || pathname === "/become-a-host"
+                    ? "text-white font-semibold"
+                    : ""
                 }`}
               >
-                <span>Explore</span>
-                {isSearchActive && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-white rounded-full" />
+                <span>For Hosts</span>
+                {(pathname === "/host" || pathname === "/become-a-host") && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#0B5D45] rounded-sm" />
+                )}
+              </Link>
+
+              <Link
+                href="/about"
+                className={`transition-colors py-2 relative hover:text-white ${
+                  pathname === "/about" ? "text-white font-semibold" : ""
+                }`}
+              >
+                <span>About Us</span>
+                {pathname === "/about" && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-white rounded-sm" />
                 )}
               </Link>
 
@@ -188,15 +216,10 @@ export default function Navbar() {
                   pathname === "/support" ? "text-white font-semibold" : ""
                 }`}
               >
-                <span>Support</span>
-              </Link>
-
-              {/* Partner link routes directly to Host Account Creation page, NOT admin login */}
-              <Link
-                href="/signup"
-                className="transition-colors py-2 relative hover:text-white text-[#EDF5F2]"
-              >
-                <span>Partner as Host</span>
+                <span>Help</span>
+                {pathname === "/support" && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-white rounded-sm" />
+                )}
               </Link>
             </>
           )}
@@ -279,29 +302,48 @@ export default function Navbar() {
                       <Link
                         href="/admin"
                         onClick={() => setProfileDropdownOpen(false)}
-                        className="flex items-center gap-2.5 px-4 py-2.5 text-amber-400 hover:text-amber-300 hover:bg-white/5 transition-colors font-medium"
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-amber-400 hover:text-amber-300 hover:bg-white/5 transition-colors font-medium min-h-[44px]"
                       >
-                        <ShieldCheck size={16} />
-                        <span>Admin Dashboard</span>
+                        <ShieldCheck size={16} aria-hidden="true" />
+                        <span>Admin dashboard</span>
                       </Link>
                     ) : (
                       <>
                         <Link
-                          href="/host/dashboard"
+                          href="/trips"
                           onClick={() => setProfileDropdownOpen(false)}
-                          className="flex items-center gap-2.5 px-4 py-2.5 text-white/90 hover:text-white hover:bg-white/5 transition-colors font-medium"
+                          className="flex items-center gap-2.5 px-4 py-2.5 text-white/90 hover:text-white hover:bg-white/5 transition-colors font-medium min-h-[44px]"
                         >
-                          <Building2 size={16} className="text-[#0B5D45]" />
-                          <span>Host Dashboard</span>
+                          <UserIcon size={16} aria-hidden="true" />
+                          <span>My trips</span>
                         </Link>
                         <Link
-                          href="/become-a-host"
+                          href="/profile"
                           onClick={() => setProfileDropdownOpen(false)}
-                          className="flex items-center gap-2.5 px-4 py-2.5 text-white/90 hover:text-white hover:bg-white/5 transition-colors font-medium"
+                          className="flex items-center gap-2.5 px-4 py-2.5 text-white/90 hover:text-white hover:bg-white/5 transition-colors font-medium min-h-[44px]"
                         >
-                          <Building2 size={16} />
-                          <span>List Property</span>
+                          <UserIcon size={16} aria-hidden="true" />
+                          <span>Account</span>
                         </Link>
+                        {isHost ? (
+                          <Link
+                            href="/host/dashboard"
+                            onClick={() => setProfileDropdownOpen(false)}
+                            className="flex items-center gap-2.5 px-4 py-2.5 text-white/90 hover:text-white hover:bg-white/5 transition-colors font-medium min-h-[44px]"
+                          >
+                            <Building2 size={16} className="text-[#0B5D45]" aria-hidden="true" />
+                            <span>Host dashboard</span>
+                          </Link>
+                        ) : (
+                          <Link
+                            href="/become-a-host"
+                            onClick={() => setProfileDropdownOpen(false)}
+                            className="flex items-center gap-2.5 px-4 py-2.5 text-white/90 hover:text-white hover:bg-white/5 transition-colors font-medium min-h-[44px]"
+                          >
+                            <Building2 size={16} aria-hidden="true" />
+                            <span>Become a host</span>
+                          </Link>
+                        )}
                       </>
                     )}
 
@@ -323,17 +365,9 @@ export default function Navbar() {
             <div className="flex items-center space-x-3">
               <Link
                 href="/login"
-                className="px-4 py-2 rounded-lg text-white/90 hover:text-white hover:bg-white/10 transition-colors font-medium text-[14px]"
+                className="px-5 py-2.5 rounded-lg bg-[#0B5D45] hover:bg-[#084936] text-white font-semibold transition-colors text-[14px] flex items-center gap-2 min-h-[44px]"
               >
-                Log In
-              </Link>
-              {/* Host account creation page */}
-              <Link
-                href="/signup"
-                className="px-5 py-2.5 rounded-xl bg-[#0B5D45] hover:bg-[#084936] text-white font-semibold transition-all shadow-sm hover:shadow text-[14px] flex items-center gap-2"
-              >
-                <Building2 size={16} />
-                <span>Partner Sign Up</span>
+                <span>Sign In</span>
               </Link>
             </div>
           )}
@@ -381,35 +415,39 @@ export default function Navbar() {
           ) : (
             <>
               <Link
-                href="/"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block py-2 text-white font-medium hover:text-[#0B5D45]"
-              >
-                Home
-              </Link>
-              <Link
                 href="/search"
                 onClick={() => setMobileMenuOpen(false)}
-                className="block py-2 text-white font-medium flex items-center justify-between"
+                className="block py-3 text-white font-medium min-h-[44px]"
               >
-                <span>Explore Stays</span>
-                <span className="text-xs bg-[#0B5D45] text-white px-2 py-0.5 rounded font-semibold">
-                  Browse
-                </span>
+                Stays
+              </Link>
+              <Link
+                href="/#destinations"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block py-3 text-white font-medium min-h-[44px]"
+              >
+                Destinations
+              </Link>
+              <Link
+                href="/host"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block py-3 text-white font-medium min-h-[44px]"
+              >
+                For Hosts
+              </Link>
+              <Link
+                href="/about"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block py-3 text-white font-medium min-h-[44px]"
+              >
+                About Us
               </Link>
               <Link
                 href="/support"
                 onClick={() => setMobileMenuOpen(false)}
-                className="block py-2 text-white font-medium hover:text-[#0B5D45]"
+                className="block py-3 text-white font-medium min-h-[44px]"
               >
-                Support
-              </Link>
-              <Link
-                href="/signup"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block py-2 text-white/90 hover:text-white"
-              >
-                Partner as Host
+                Help
               </Link>
             </>
           )}
@@ -419,26 +457,25 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="w-full py-2.5 text-center text-red-400 border border-red-500/20 rounded-lg bg-red-500/10 font-medium cursor-pointer"
+                className="w-full py-2.5 text-center text-red-400 border border-red-500/20 rounded-lg bg-red-500/10 font-medium cursor-pointer min-h-[44px]"
               >
-                Log Out
+                Log out
               </button>
             ) : (
               <>
                 <Link
                   href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full py-2.5 text-center text-white border border-[#333333] rounded-lg bg-[#242424] font-medium"
+                  className="w-full py-2.5 text-center text-white border border-[#333333] rounded-lg bg-[#242424] font-medium min-h-[44px] inline-flex items-center justify-center"
                 >
-                  Log In
+                  Sign in
                 </Link>
                 <Link
-                  href="/signup"
+                  href="/register"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full py-2.5 text-center text-white bg-[#0B5D45] hover:bg-[#084936] rounded-lg flex items-center justify-center gap-2 font-semibold"
+                  className="w-full py-2.5 text-center text-white bg-[#0B5D45] hover:bg-[#084936] rounded-lg flex items-center justify-center gap-2 font-semibold min-h-[44px]"
                 >
-                  <Building2 size={16} />
-                  <span>Partner Sign Up</span>
+                  Create account
                 </Link>
               </>
             )}

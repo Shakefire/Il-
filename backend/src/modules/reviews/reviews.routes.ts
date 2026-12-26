@@ -146,8 +146,8 @@ export async function createReview(
                 : undefined,
               inbox: {
                 userId: host.id,
-                title: "New guest review received",
-                body: `${guestName} left a ${data.overallRating}★ review for ${property.title}: "${data.title}"`,
+                title: "New review received",
+                body: `${guestName} has left a review for ${property.title}.`,
                 deepLink: `/host/reviews`,
               },
               push: true,

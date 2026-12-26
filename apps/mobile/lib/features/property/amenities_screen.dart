@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/app_colors.dart';
 import '../../app/app_spacing.dart';
@@ -27,10 +28,13 @@ class AmenitiesScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: EditorialColors.background,
+        foregroundColor: EditorialColors.ink,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: const IleCircularBackButton(),
-        title: Text('What this place offers', style: AppTypography.cardTitle),
+        title: Text('What this place offers', style: AppTypography.screenTitle),
       ),
       body: amenities.isEmpty
           ? const IleEmptyState(

@@ -26,6 +26,9 @@ function SearchContent() {
   const [selectedBedrooms, setSelectedBedrooms] = useState<number | "any">("any");
   const [solarOnly, setSolarOnly] = useState<boolean>(false);
   const [maxPrice, setMaxPrice] = useState<number>(200000);
+  const [minPrice, setMinPrice] = useState<number>(0);
+  const [page, setPage] = useState<number>(1);
+  const [totalPages, setTotalPages] = useState<number>(1);
   const [hoveredPropertyId, setHoveredPropertyId] = useState<string | null>(null);
   const [showMobileMap, setShowMobileMap] = useState<boolean>(false);
 
@@ -52,20 +55,26 @@ function SearchContent() {
           guests: initialGuests,
           type: selectedType !== "All Types" ? selectedType : undefined,
           bedrooms: selectedBedrooms !== "any" ? selectedBedrooms : undefined,
+          minPrice: minPrice > 0 ? minPrice : undefined,
           maxPrice: maxPrice < 200000 ? maxPrice : undefined,
           powerType: solarOnly ? "Solar + Inverter" : undefined,
+          page,
+          limit: 20,
         });
 
         if (active && res && Array.isArray(res.properties)) {
           setProperties(res.properties);
           setResolvedGeo(res.query?.resolvedLocation || res.query?.resolvedGeo || null);
+          setTotalPages(Math.max(1, Number(res.pagination?.totalPages) || 1));
         } else if (active) {
           setProperties([]);
+          setTotalPages(1);
         }
       } catch (err) {
         console.warn("Backend search fetch failed:", err);
         if (active) {
           setProperties([]);
+          setTotalPages(1);
           setSearchError("Search is temporarily unavailable. Please try again.");
         }
       } finally {
@@ -81,13 +90,17 @@ function SearchContent() {
   }, [
     selectedCity,
     initialDestination,
+    initialLat,
+    initialLng,
     initialCheckIn,
     initialCheckOut,
     initialGuests,
     selectedType,
     selectedBedrooms,
     solarOnly,
+    minPrice,
     maxPrice,
+    page,
   ]);
 
   // Client-side quick filter refinement
@@ -145,10 +158,16 @@ function SearchContent() {
     setMaxPrice(200000);
   };
 
+  const hasActiveFilters =
+    selectedCity !== "All Nigeria" ||
+    selectedType !== "All Types" ||
+    selectedBedrooms !== "any" ||
+    solarOnly ||
+    maxPrice < 200000
+
   return (
-    <div className="min-h-screen">
-      {/* Compact Search Bar Header */}
-      <div className="bg-white border-b border-[#E7E5E0] py-4 px-6 sm:px-8 lg:px-12 sticky top-20 z-30">
+    <div className="min-h-screen ile-section-atmosphere">
+      <div className="bg-white border-b border-border py-4 px-6 sm:px-8 lg:px-12 sticky top-20 z-30">
         <div className="max-w-7xl mx-auto">
           <SearchBar
             initialDestination={selectedCity !== "All Nigeria" ? selectedCity : initialDestination || "Abuja"}
@@ -161,20 +180,18 @@ function SearchContent() {
         </div>
       </div>
 
-      {/* Filter Bar */}
-      <div className="border-b border-[#E7E5E0] bg-[#FAFAF8] py-4 px-6 sm:px-8 lg:px-12">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
-          {/* City Selector Pills */}
-          <div className="flex items-center gap-2">
+      <div className="border-b border-border bg-background/90 py-4 px-6 sm:px-8 lg:px-12">
+        <div className="max-w-7xl mx-auto space-y-4">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="City filter">
             {["All Nigeria", "Abuja", "Lagos"].map((city) => (
               <button
                 key={city}
                 type="button"
                 onClick={() => setSelectedCity(city)}
-                className={`px-4 py-2 rounded-full text-[14px] font-medium transition-all ${
+                className={`px-4 py-2.5 min-h-[44px] rounded-lg text-[14px] font-medium transition-colors cursor-pointer ${
                   selectedCity === city
-                    ? "bg-[#24483A] text-white shadow-sm"
-                    : "bg-white text-[#6B6B67] border border-[#E7E5E0] hover:border-[#171717] hover:text-[#171717]"
+                    ? "bg-emerald text-white"
+                    : "bg-white text-primary-secondary border border-border hover:border-primary hover:text-primary"
                 }`}
               >
                 {city}
@@ -182,20 +199,18 @@ function SearchContent() {
             ))}
           </div>
 
-          {/* Quick Filters */}
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Apartment Type */}
-            <div className="flex items-center gap-1.5 bg-white border border-[#E7E5E0] px-3 py-1.5 rounded-full text-[13px] text-[#6B6B67]">
-              <span>Type:</span>
+          <div className="flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-4">
+            <div className="flex flex-wrap items-center gap-2 bg-white border border-border px-3 py-2 rounded-lg text-[13px] text-primary-secondary">
+              <span className="font-medium text-primary shrink-0">Type</span>
               {(["All Types", "Serviced Apartment", "Private Residence", "Penthouse", "Garden Villa"] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => setSelectedType(t)}
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors ${
+                  className={`px-2.5 py-1.5 min-h-[36px] rounded-md text-xs font-medium transition-colors cursor-pointer ${
                     selectedType === t
-                      ? "bg-[#171717] text-white"
-                      : "text-[#6B6B67] hover:text-[#171717]"
+                      ? "bg-charcoal text-white"
+                      : "text-primary-secondary hover:text-primary hover:bg-surface-muted"
                   }`}
                 >
                   {t === "All Types" ? "All" : t.replace("Serviced ", "").replace("Private ", "").replace("Garden ", "")}
@@ -203,18 +218,17 @@ function SearchContent() {
               ))}
             </div>
 
-            {/* Bedrooms */}
-            <div className="flex items-center gap-1.5 bg-white border border-[#E7E5E0] px-3 py-1.5 rounded-full text-[13px] text-[#6B6B67]">
-              <span>Bedrooms:</span>
+            <div className="flex flex-wrap items-center gap-2 bg-white border border-border px-3 py-2 rounded-lg text-[13px] text-primary-secondary">
+              <span className="font-medium text-primary shrink-0">Bedrooms</span>
               {(["any", 1, 2, 3] as const).map((b) => (
                 <button
                   key={String(b)}
                   type="button"
                   onClick={() => setSelectedBedrooms(b)}
-                  className={`px-2 py-0.5 rounded-full text-xs font-medium transition-colors ${
+                  className={`px-2.5 py-1.5 min-h-[36px] rounded-md text-xs font-medium transition-colors cursor-pointer ${
                     selectedBedrooms === b
-                      ? "bg-[#171717] text-white"
-                      : "text-[#6B6B67] hover:text-[#171717]"
+                      ? "bg-charcoal text-white"
+                      : "text-primary-secondary hover:text-primary hover:bg-surface-muted"
                   }`}
                 >
                   {b === "any" ? "Any" : `${b}+`}
@@ -222,56 +236,50 @@ function SearchContent() {
               ))}
             </div>
 
-            {/* Solar Inverter Toggle */}
             <button
               type="button"
               onClick={() => setSolarOnly(!solarOnly)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-full text-[13px] font-medium border transition-all ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-lg text-[13px] font-medium border transition-colors cursor-pointer ${
                 solarOnly
-                  ? "bg-[#EDF3F0] text-[#24483A] border-[#24483A]"
-                  : "bg-white text-[#6B6B67] border-[#E7E5E0] hover:border-[#171717]"
+                  ? "bg-sage text-[#1C3D32] border-emerald"
+                  : "bg-white text-primary-secondary border-border hover:border-primary"
               }`}
+              aria-pressed={solarOnly}
             >
-              <Sun size={14} className={solarOnly ? "text-[#24483A]" : "text-[#8B8B86]"} />
-              <span>Solar Backup Only</span>
+              <Sun size={14} className={solarOnly ? "text-emerald" : "text-primary-muted"} aria-hidden="true" />
+              <span>Solar backup</span>
             </button>
 
-            {/* Clear filters button */}
-            {(selectedCity !== "All Nigeria" ||
-              selectedType !== "All Types" ||
-              selectedBedrooms !== "any" ||
-              solarOnly ||
-              maxPrice < 200000) && (
+            {hasActiveFilters && (
               <button
                 type="button"
                 onClick={clearFilters}
-                className="flex items-center gap-1 text-[13px] text-[#8B8B86] hover:text-[#171717] transition-colors ml-1"
+                className="inline-flex items-center gap-1.5 text-[13px] text-primary-muted hover:text-primary transition-colors min-h-[44px] cursor-pointer"
               >
-                <RotateCcw size={13} />
-                <span>Reset</span>
+                <RotateCcw size={13} aria-hidden="true" />
+                <span>Reset filters</span>
               </button>
             )}
-          </div>
 
-          {/* Mobile Map / List Toggle */}
-          <div className="lg:hidden w-full flex justify-end">
-            <button
-              type="button"
-              onClick={() => setShowMobileMap(!showMobileMap)}
-              className="flex items-center gap-2 px-4 py-2 rounded-full bg-[#171717] text-white text-[13px] font-medium shadow-md"
-            >
-              {showMobileMap ? (
-                <>
-                  <List size={14} />
-                  <span>Show list view</span>
-                </>
-              ) : (
-                <>
-                  <Map size={14} />
-                  <span>Show map</span>
-                </>
-              )}
-            </button>
+            <div className="lg:ml-auto lg:hidden w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setShowMobileMap(!showMobileMap)}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg bg-charcoal text-white text-[13px] font-medium cursor-pointer"
+              >
+                {showMobileMap ? (
+                  <>
+                    <List size={14} aria-hidden="true" />
+                    <span>Show list</span>
+                  </>
+                ) : (
+                  <>
+                    <Map size={14} aria-hidden="true" />
+                    <span>Show map</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -286,9 +294,9 @@ function SearchContent() {
             }`}
           >
             {/* Results metadata */}
-            <div className="flex items-baseline justify-between border-b border-[#E7E5E0] pb-4">
+            <div className="flex items-baseline justify-between border-b border-border pb-4 gap-3">
               <div className="flex items-center gap-3">
-                <h2 className="text-[17px] font-medium text-[#171717]">
+                <h2 className="text-[17px] font-medium text-primary">
                   {filteredProperties.length}{" "}
                   {filteredProperties.length === 1 ? "stay" : "stays"} available{" "}
                   {selectedCity !== "All Nigeria"
@@ -297,16 +305,21 @@ function SearchContent() {
                     ? `near ${initialDestination}`
                     : "across Nigeria"}
                 </h2>
-                {loading && <Loader2 size={16} className="animate-spin text-[#0B5D45]" />}
+                {loading && (
+                  <Loader2
+                    size={16}
+                    className="animate-spin text-emerald"
+                    aria-label="Loading results"
+                  />
+                )}
               </div>
-              <span className="text-[13px] text-[#8B8B86]">
-                Verified infrastructure &amp; 24/7 power
+              <span className="text-[13px] text-primary-muted hidden sm:inline">
+                Verified infrastructure
               </span>
             </div>
 
-            {/* Results Grid */}
             {filteredProperties.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-12">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-10">
                 {filteredProperties.map((property) => (
                   <PropertyCard
                     key={property.id}
@@ -317,24 +330,46 @@ function SearchContent() {
                 ))}
               </div>
             ) : (
-              /* Calm Empty / Error State — never filled with demo apartments */
-              <div className="text-center py-20 px-4 space-y-4 max-w-md mx-auto">
-                <h3 className="font-display text-2xl text-[#171717]">
-                  {searchError ? "Search unavailable" : "No stays match your criteria"}
+              <div className="text-center py-16 px-4 space-y-4 max-w-md mx-auto ile-panel" role="status">
+                <h3 className="font-display text-2xl text-primary font-normal">
+                  {searchError ? "Search unavailable" : "No stays match"}
                 </h3>
-                <p className="text-[15px] text-[#6B6B67] leading-relaxed">
+                <p className="text-[15px] text-primary-secondary leading-relaxed">
                   {searchError ||
-                    "Try adjusting your dates, expanding your bedroom requirements, or resetting your filters."}
+                    "Try adjusting dates, bedrooms, or resetting filters. We never fill empty results with demo listings."}
                 </p>
                 <div className="pt-2">
                   <button
                     type="button"
                     onClick={clearFilters}
-                    className="px-6 py-2.5 bg-[#24483A] text-white text-sm font-medium rounded-xl hover:bg-[#1B372C] transition-colors"
+                    className="ile-btn-primary"
                   >
                     Clear all filters
                   </button>
                 </div>
+              </div>
+            )}
+            {totalPages > 1 && !loading && (
+              <div className="flex items-center justify-center gap-3 pt-6">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-4 py-2 rounded-lg border border-border bg-white text-sm font-medium text-primary disabled:opacity-40 cursor-pointer"
+                >
+                  Previous
+                </button>
+                <span className="text-sm text-primary-secondary tabular-nums">
+                  Page {page} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-4 py-2 rounded-lg border border-border bg-white text-sm font-medium text-primary disabled:opacity-40 cursor-pointer"
+                >
+                  Next
+                </button>
               </div>
             )}
           </div>
@@ -362,12 +397,12 @@ export default function SearchPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center text-[#6B6B67]">
-          Loading stays...
+        <div className="min-h-screen ile-section-atmosphere flex items-center justify-center text-primary-secondary">
+          Loading stays…
         </div>
       }
     >
       <SearchContent />
     </Suspense>
-  );
+  )
 }

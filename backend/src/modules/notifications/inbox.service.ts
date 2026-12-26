@@ -6,12 +6,34 @@ import { validateUserId } from "./recipient-validator"
 export type InboxCreateInput = {
   userId: string
   eventType: string
+  category?: string
   title: string
   body: string
   entityType?: string
   entityId?: string | null
   deepLink?: string | null
   idempotencyKey: string
+}
+
+export type InboxListOpts = {
+  limit?: number
+  unreadOnly?: boolean
+  category?: string
+}
+
+const CATEGORY_ALIASES: Record<string, string[]> = {
+  bookings: ["booking"],
+  payments: ["payment", "payout"],
+  "stay reminders": ["reminder"],
+  reminders: ["reminder"],
+  "host account": ["kyc"],
+  "property management": ["listing"],
+  reviews: ["review"],
+  support: ["support", "message"],
+  security: ["security", "auth", "password_reset", "email_otp", "phone_otp"],
+  promotions: ["marketing", "recommendation", "announcement"],
+  messages: ["message", "support"],
+  updates: ["listing", "kyc", "product", "review", "security"],
 }
 
 export const inboxService = {
@@ -37,6 +59,7 @@ export const inboxService = {
           id: `ninbox_${crypto.randomUUID()}`,
           userId: cleanUserId,
           eventType: input.eventType || "NOTIFICATION",
+          category: input.category || "product",
           title: input.title,
           body: input.body,
           entityType: input.entityType || "booking",
@@ -47,7 +70,6 @@ export const inboxService = {
         .returning()
       return { item: inserted, created: true }
     } catch (err: any) {
-      // Unique race
       if (err?.code === "23505") {
         const [existing] = await db
           .select()
@@ -60,12 +82,25 @@ export const inboxService = {
     }
   },
 
-  async listForUser(userId: string, opts?: { limit?: number; unreadOnly?: boolean }) {
+  async listForUser(userId: string, opts?: InboxListOpts) {
     const db = getDb()
     const limit = Math.min(Math.max(opts?.limit || 30, 1), 100)
     const conditions = [eq(schema.notificationInbox.userId, userId)]
     if (opts?.unreadOnly) {
       conditions.push(isNull(schema.notificationInbox.readAt))
+    }
+    if (opts?.category && opts.category !== "all") {
+      const aliases = CATEGORY_ALIASES[opts.category.toLowerCase()]
+      if (aliases?.length) {
+        conditions.push(
+          sql`${schema.notificationInbox.category} IN (${sql.join(
+            aliases.map((a) => sql`${a}`),
+            sql`, `
+          )})`
+        )
+      } else {
+        conditions.push(eq(schema.notificationInbox.category, opts.category))
+      }
     }
     const items = await db
       .select()

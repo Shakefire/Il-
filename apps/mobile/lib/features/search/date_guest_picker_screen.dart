@@ -74,7 +74,7 @@ class _DateGuestPickerScreenState extends State<DateGuestPickerScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(localErr),
-            backgroundColor: const Color(0xFF073B2E),
+            backgroundColor: const Color(0xFF0B5D45),
           ),
         );
       }
@@ -88,7 +88,7 @@ class _DateGuestPickerScreenState extends State<DateGuestPickerScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(msg),
-            backgroundColor: const Color(0xFF073B2E),
+            backgroundColor: const Color(0xFF0B5D45),
           ),
         );
       }
@@ -120,7 +120,7 @@ class _DateGuestPickerScreenState extends State<DateGuestPickerScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(msg),
-              backgroundColor: const Color(0xFF073B2E),
+              backgroundColor: const Color(0xFF0B5D45),
             ),
           );
           return;
@@ -135,7 +135,7 @@ class _DateGuestPickerScreenState extends State<DateGuestPickerScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(msg),
-            backgroundColor: const Color(0xFF073B2E),
+            backgroundColor: const Color(0xFF0B5D45),
           ),
         );
         return;
@@ -184,7 +184,7 @@ class _DateGuestPickerScreenState extends State<DateGuestPickerScreen> {
             right: 16,
             bottom: 24,
             child: Material(
-              color: const Color(0xFF073B2E),
+              color: const Color(0xFF0B5D45),
               borderRadius: BorderRadius.circular(12),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

@@ -1,0 +1,64 @@
+{
+  "ranAt": "2026-11-29T19:10:41.697Z",
+  "secretMode": "sk_test",
+  "methods": [
+    {
+      "label": "REF-A",
+      "method": "A",
+      "error": null,
+      "paymentReference": "ile_f5_A_1795979342510_chg",
+      "calculatedRefund": 55000,
+      "providerRefundId": "19383910",
+      "providerRefundStatus": "pending",
+      "providerRefundVerified": true,
+      "providerTerminalSuccess": false,
+      "assertions": {
+        "refA_excludesFee": true,
+        "refB_includesFee": true,
+        "refC_accommodationOnly": true,
+        "providerAmountMatches": true,
+        "ileNotFullAccommodation": true
+      }
+    },
+    {
+      "label": "REF-B",
+      "method": "B",
+      "error": null,
+      "paymentReference": "ile_f5_B_1795979375576_chg",
+      "calculatedRefund": 111776,
+      "providerRefundId": "19383912",
+      "providerRefundStatus": "pending",
+      "providerRefundVerified": true,
+      "providerTerminalSuccess": false,
+      "assertions": {
+        "refA_excludesFee": true,
+        "refB_includesFee": true,
+        "refC_accommodationOnly": true,
+        "providerAmountMatches": true,
+        "ileNotFullAccommodation": true
+      }
+    },
+    {
+      "label": "REF-C",
+      "method": "C",
+      "error": null,
+      "paymentReference": "ile_f5_C_1795979408487_chg",
+      "calculatedRefund": 100000,
+      "providerRefundId": "19383920",
+      "providerRefundStatus": "pending",
+      "providerRefundVerified": true,
+      "providerTerminalSuccess": false,
+      "assertions": {
+        "refA_excludesFee": true,
+        "refB_includesFee": true,
+        "refC_accommodationOnly": true,
+        "providerAmountMatches": true,
+        "ileNotFullAccommodation": true
+      }
+    }
+  ],
+  "allChargesOk": true,
+  "allProviderRefundsAccepted": true,
+  "allProviderTerminalSuccess": false,
+  "gate": "PASS_PROVIDER_ACCEPTED_PENDING_SETTLE"
+}

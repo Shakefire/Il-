@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -11,15 +10,15 @@ import '../../app/app_radius.dart';
 import '../../app/app_shadows.dart';
 import '../../app/app_spacing.dart';
 import '../../app/app_typography.dart';
-import '../../core/api/api_client.dart';
-import '../../core/api/ile_api.dart';
 import '../../core/constants/app_routes.dart';
+import '../../core/state/notification_inbox_store.dart';
 import '../../shared/widgets/editorial_chrome.dart';
 
 /// Shared swipe offset notifier for dock + Map fade (created once per shell).
 final ValueNotifier<double> marketplaceSwipeOffset = ValueNotifier<double>(0);
 
-/// Guest marketplace bottom navigation — Explore · Saved · Bookings · Inbox · Profile.
+/// Guest marketplace bottom navigation — Explore · Saved · Bookings · Alerts · Profile.
+/// Guest-host messaging removed; Alerts is the in-app notification inbox.
 class MarketplaceShell extends StatefulWidget {
   const MarketplaceShell({
     super.key,
@@ -32,8 +31,7 @@ class MarketplaceShell extends StatefulWidget {
   State<MarketplaceShell> createState() => _MarketplaceShellState();
 }
 
-class _MarketplaceShellState extends State<MarketplaceShell>
-    with WidgetsBindingObserver {
+class _MarketplaceShellState extends State<MarketplaceShell> {
   static const List<_NavItem> _items = <_NavItem>[
     _NavItem(label: 'Explore', icon: Icons.search_rounded),
     _NavItem(
@@ -47,9 +45,9 @@ class _MarketplaceShellState extends State<MarketplaceShell>
       activeIcon: Icons.luggage_rounded,
     ),
     _NavItem(
-      label: 'Inbox',
-      icon: Icons.chat_bubble_outline_rounded,
-      activeIcon: Icons.chat_bubble_rounded,
+      label: 'Alerts',
+      icon: Icons.notifications_none_rounded,
+      activeIcon: Icons.notifications_rounded,
     ),
     _NavItem(
       label: 'Profile',
@@ -58,65 +56,13 @@ class _MarketplaceShellState extends State<MarketplaceShell>
     ),
   ];
 
-  int _unread = 0;
-  Timer? _poll;
   PageController? _pageController;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     marketplaceSwipeOffset.value =
         widget.navigationShell.currentIndex.toDouble();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _startPoll();
-    });
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _poll?.cancel();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _startPoll();
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      _poll?.cancel();
-      _poll = null;
-    }
-  }
-
-  void _startPoll() {
-    _poll?.cancel();
-    _refreshUnread();
-    _poll = Timer.periodic(
-        const Duration(seconds: 45), (_) => _refreshUnread());
-  }
-
-  Future<void> _refreshUnread() async {
-    if (!mounted) return;
-    try {
-      final String? token = await context.read<ApiClient>().getToken();
-      if (token == null || token.isEmpty) {
-        if (mounted && _unread != 0) setState(() => _unread = 0);
-        _poll?.cancel();
-        _poll = null;
-        return;
-      }
-      final Map<String, dynamic> body =
-          await context.read<IleApi>().getNotifications(limit: 1);
-      final int next = (body['unreadCount'] as num?)?.toInt() ?? 0;
-      if (mounted && next != _unread) {
-        setState(() => _unread = next);
-      }
-    } catch (_) {
-      // Badge is best-effort; do not surface shell errors.
-    }
   }
 
   void _bindController(PageController controller) {
@@ -166,7 +112,7 @@ class _MarketplaceShellState extends State<MarketplaceShell>
             Positioned(
               left: 0,
               right: 0,
-              bottom: AppSpacing.mapPillBottom,
+              bottom: AppSpacing.mapPillBottom + bottom,
               child: ValueListenableBuilder<double>(
                 valueListenable: marketplaceSwipeOffset,
                 builder: (BuildContext context, double offset, Widget? child) {
@@ -213,8 +159,10 @@ class _MarketplaceShellState extends State<MarketplaceShell>
                   border: Border.all(color: EditorialColors.glassStroke),
                   boxShadow: AppShadows.dock,
                 ),
-                child: SizedBox(
-                  height: AppSpacing.dockHeight,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: AppSpacing.dockHeight,
+                  ),
                   child: ValueListenableBuilder<double>(
                     valueListenable: marketplaceSwipeOffset,
                     builder: (
@@ -230,8 +178,10 @@ class _MarketplaceShellState extends State<MarketplaceShell>
                           final double dist = (pageOffset - index).abs();
                           final double selectedAmount =
                               (1 - dist).clamp(0.0, 1.0);
-                          final int badge = index == MarketplaceTabs.profile
-                              ? _unread
+                          final int badge = index == MarketplaceTabs.inbox
+                              ? context
+                                  .watch<NotificationInboxStore>()
+                                  .unreadCount
                               : 0;
                           return Expanded(
                             child: _DockButton(
@@ -302,8 +252,11 @@ class _MarketplaceBranchPagerState extends State<MarketplaceBranchPager> {
     if (!_controller.hasClients) return;
     final int current = _controller.page?.round() ?? target;
     if (current == target) return;
-    _controller.jumpToPage(target);
-    marketplaceSwipeOffset.value = target.toDouble();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_controller.hasClients) return;
+      _controller.jumpToPage(target);
+      marketplaceSwipeOffset.value = target.toDouble();
+    });
   }
 
   void _handleScroll() {

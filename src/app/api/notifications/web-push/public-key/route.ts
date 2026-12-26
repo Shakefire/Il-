@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { getWebPushPublicKey } from "@/../backend/src/modules/notifications/web-push.service";
+import {
+  getWebPushPublicKey,
+  isWebPushSendReady,
+} from "@/../backend/src/modules/notifications/web-push.service";
 
 export const dynamic = "force-dynamic";
 
@@ -9,5 +12,6 @@ export async function GET() {
     success: true,
     publicKey: key,
     configured: !!key,
+    sendReady: isWebPushSendReady(),
   });
 }

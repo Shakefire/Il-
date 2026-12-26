@@ -1,24 +1,42 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/app_colors.dart';
+import '../../app/app_shadows.dart';
+import '../../app/app_spacing.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/ile_api.dart';
 import '../../core/constants/app_routes.dart';
 import '../../core/utils/user_role.dart';
+import '../../shared/widgets/editorial_chrome.dart';
 import '../../shared/widgets/ile_empty_state.dart';
 import '../../shared/widgets/ile_error_state.dart';
 import '../../shared/widgets/ile_loading_indicator.dart';
 import 'host_calendar_screen.dart';
 import 'host_earnings_screen.dart';
+import 'host_nav.dart';
 import 'host_overview_screen.dart';
 import 'host_properties_screen.dart';
 import 'host_reservations_screen.dart';
 
-/// Host operations shell — real Fastify APIs, no mock host data.
+export 'host_nav.dart';
+
+// ---------------------------------------------------------------------------
+// Host Shell — real Fastify APIs, unified warm editorial glass dock
+// ---------------------------------------------------------------------------
+
 class HostShellScreen extends StatefulWidget {
   const HostShellScreen({super.key});
+
+  /// Authoritative tab index notifier for programmatic tab switching.
+  static ValueNotifier<int> get activeTab => HostNavController.instance.activeTab;
+
+  /// Switch the host shell tab from anywhere.
+  static void switchTo(int index) => HostNavController.instance.switchTo(index);
 
   @override
   State<HostShellScreen> createState() => _HostShellScreenState();
@@ -30,10 +48,52 @@ class _HostShellScreenState extends State<HostShellScreen> {
   bool _isHost = false;
   String? _error;
 
+  static const List<_HostDockItem> _items = <_HostDockItem>[
+    _HostDockItem(
+      label: 'Home',
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
+    ),
+    _HostDockItem(
+      label: 'Stays',
+      icon: Icons.apartment_outlined,
+      activeIcon: Icons.apartment_rounded,
+    ),
+    _HostDockItem(
+      label: 'Bookings',
+      icon: Icons.event_note_outlined,
+      activeIcon: Icons.event_note_rounded,
+    ),
+    _HostDockItem(
+      label: 'Calendar',
+      icon: Icons.calendar_month_outlined,
+      activeIcon: Icons.calendar_month_rounded,
+    ),
+    _HostDockItem(
+      label: 'Earnings',
+      icon: Icons.payments_outlined,
+      activeIcon: Icons.payments_rounded,
+    ),
+  ];
+
   @override
   void initState() {
     super.initState();
+    _index = HostNavController.instance.activeTab.value;
+    HostNavController.instance.activeTab.addListener(_onActiveTabChanged);
     _gate();
+  }
+
+  @override
+  void dispose() {
+    HostNavController.instance.activeTab.removeListener(_onActiveTabChanged);
+    super.dispose();
+  }
+
+  void _onActiveTabChanged() {
+    if (mounted && _index != HostNavController.instance.activeTab.value) {
+      setState(() => _index = HostNavController.instance.activeTab.value);
+    }
   }
 
   Future<void> _gate() async {
@@ -56,43 +116,74 @@ class _HostShellScreenState extends State<HostShellScreen> {
         _error = err.message;
         _loading = false;
       });
-    } catch (err) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = err.toString();
+        _error = 'We couldn\'t open your host workspace right now. Please try again.';
         _loading = false;
       });
     }
+  }
+
+  void _switchTab(int index) {
+    if (_index == index) return;
+    HapticFeedback.selectionClick();
+    HostNavController.instance.switchTo(index);
+    setState(() => _index = index);
   }
 
   @override
   Widget build(BuildContext context) {
     if (_loading) {
       return const Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: EditorialColors.background,
         body: Center(child: IleLoadingIndicator()),
       );
     }
     if (_error != null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
-        body: IleErrorState(
-          title: 'Could not open host tools',
-          message: _error!,
-          onRetry: _gate,
+        backgroundColor: EditorialColors.background,
+        body: SafeArea(
+          child: Column(
+            children: <Widget>[
+              TopNavBar(
+                title: 'Hosting',
+                onBack: () => context.go(AppRoutes.explore),
+              ),
+              Expanded(
+                child: IleErrorState(
+                  title: 'Could not open host tools',
+                  message: _error!,
+                  onRetry: _gate,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
     if (!_isHost) {
       return Scaffold(
-        backgroundColor: AppColors.background,
-        body: IleEmptyState(
-          title: 'Host access required',
-          message:
-              'Complete identity verification to manage listings, booking requests, and earnings.',
-          icon: Icons.home_work_outlined,
-          actionLabel: 'Become a host',
-          onAction: () => context.push(AppRoutes.hostOnboarding),
+        backgroundColor: EditorialColors.background,
+        body: SafeArea(
+          child: Column(
+            children: <Widget>[
+              TopNavBar(
+                title: 'Hosting with Ilé',
+                onBack: () => context.go(AppRoutes.explore),
+              ),
+              Expanded(
+                child: IleEmptyState(
+                  title: 'Start hosting with Ilé',
+                  message:
+                      'Complete a quick host setup to list your property, manage bookings and receive payouts.',
+                  icon: Icons.home_work_outlined,
+                  actionLabel: 'List your property',
+                  onAction: () => context.push(AppRoutes.hostOnboarding),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -102,42 +193,127 @@ class _HostShellScreenState extends State<HostShellScreen> {
       const HostPropertiesScreen(),
       const HostReservationsScreen(),
       const HostCalendarScreen(),
-      const HostEarningsScreen(),
+      const HostEarningsScreen(embedded: true),
     ];
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: IndexedStack(index: _index, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (int value) => setState(() => _index = value),
-        destinations: const <NavigationDestination>[
-          NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
-            label: 'Overview',
+    final double bottomInset = MediaQuery.paddingOf(context).bottom;
+
+    return HostShellScope(
+      switchTab: _switchTab,
+      child: Scaffold(
+        backgroundColor: EditorialColors.background,
+        extendBody: true,
+        body: IndexedStack(index: _index, children: pages),
+        bottomNavigationBar: Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.dockMarginH,
+            0,
+            AppSpacing.dockMarginH,
+            AppSpacing.dockMarginBottom + bottomInset,
           ),
-          NavigationDestination(
-            icon: Icon(Icons.apartment_outlined),
-            selectedIcon: Icon(Icons.apartment),
-            label: 'Properties',
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppSpacing.dockRadius),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: EditorialColors.dockGlass,
+                  borderRadius: BorderRadius.circular(AppSpacing.dockRadius),
+                  border: Border.all(color: EditorialColors.glassStroke),
+                  boxShadow: AppShadows.dock,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: AppSpacing.dockHeight,
+                  ),
+                  child: Row(
+                    children: List<Widget>.generate(_items.length, (int i) {
+                      final _HostDockItem item = _items[i];
+                      final bool active = _index == i;
+                      return Expanded(
+                        child: _HostDockButton(
+                          item: item,
+                          active: active,
+                          onTap: () => _switchTab(i),
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+              ),
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.event_note_outlined),
-            selectedIcon: Icon(Icons.event_note),
-            label: 'Reservations',
+        ),
+      ),
+    );
+  }
+}
+
+class _HostDockItem {
+  const _HostDockItem({
+    required this.label,
+    required this.icon,
+    required this.activeIcon,
+  });
+
+  final String label;
+  final IconData icon;
+  final IconData activeIcon;
+}
+
+class _HostDockButton extends StatelessWidget {
+  const _HostDockButton({
+    required this.item,
+    required this.active,
+    required this.onTap,
+  });
+
+  final _HostDockItem item;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color fg = active ? EditorialColors.brand : EditorialColors.inkMuted;
+    return Semantics(
+      button: true,
+      selected: active,
+      label: item.label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(24),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(active ? item.activeIcon : item.icon, size: 22, color: fg),
+              const SizedBox(height: 3),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                width: active ? 14 : 0,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: active ? EditorialColors.gold : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                item.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  color: fg,
+                  height: 1.1,
+                ),
+              ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_month_outlined),
-            selectedIcon: Icon(Icons.calendar_month),
-            label: 'Calendar',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet),
-            label: 'Earnings',
-          ),
-        ],
+        ),
       ),
     );
   }

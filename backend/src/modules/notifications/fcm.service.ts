@@ -3,6 +3,7 @@ import { validateDeviceToken } from "./recipient-validator"
 import type { ChannelSendResult } from "./delivery-ledger"
 import { getDb, schema } from "../../db/client"
 import { eq } from "drizzle-orm"
+import { resolveAndroidChannel, resolveIosSound } from "./android-channels"
 
 export type PushSendResult = ChannelSendResult
 
@@ -68,7 +69,11 @@ export async function sendFcmPush(params: {
   body: string
   data?: Record<string, string>
   userId?: string
+  category?: string
 }): Promise<PushSendResult> {
+  const category = params.category || params.data?.category || "product"
+  const androidChannelId = resolveAndroidChannel(category)
+  const iosSound = resolveIosSound(category)
   // 1. Strict device token validation
   const tokenValidation = validateDeviceToken(params.token, "fcm")
   if (!tokenValidation.valid) {
@@ -128,7 +133,36 @@ export async function sendFcmPush(params: {
           message: {
             token,
             notification: { title: params.title, body: params.body },
-            data: params.data || {},
+            data: Object.fromEntries(
+              Object.entries({
+                ...(params.data || {}),
+                title: params.title,
+                body: params.body,
+                // Must match MainActivity intent-filter FLUTTER_NOTIFICATION_CLICK.
+                click_action: "FLUTTER_NOTIFICATION_CLICK",
+              }).map(([k, v]) => [k, v == null ? "" : String(v)])
+            ),
+            android: {
+              priority: "HIGH",
+              notification: {
+                channelId: androidChannelId,
+                sound: androidChannelId === "ile_booking" ? "booking_chime" : "default",
+                defaultSound: androidChannelId !== "ile_booking",
+                notificationCount: 1,
+                // Missing intent-filter for this action caused tap-to-dismiss without launch.
+                clickAction: "FLUTTER_NOTIFICATION_CLICK",
+                tag: category,
+              },
+            },
+            apns: {
+              payload: {
+                aps: {
+                  sound: iosSound,
+                  badge: 1,
+                  "thread-id": category,
+                },
+              },
+            },
           },
         }),
       }

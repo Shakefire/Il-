@@ -4,13 +4,14 @@
  * SQL migrations for 0008–0011 are applied only on disposable PGlite via apply_migrations_pglite.ts.
  */
 import "dotenv/config"
-import test, { describe, it } from "node:test"
+import test, { describe, it, before } from "node:test"
 import assert from "node:assert/strict"
 import crypto from "crypto"
 import fs from "fs"
 import path from "path"
 import { eq } from "drizzle-orm"
 import { getDb, schema } from "../backend/src/db/client"
+import { initAndSeedDb } from "../backend/src/db/seed"
 import { bookingsService } from "../backend/src/modules/bookings/bookings.service"
 import { getStayDetails } from "../backend/src/modules/bookings/stay-details"
 import {
@@ -24,11 +25,18 @@ import { consumeRateLimitAsync, isGlobalRateLimitExempt, resetRateLimits } from 
 
 const testEnv = process.env as Record<string, string | undefined>
 testEnv.NODE_ENV = "test"
+testEnv.EMAIL_PROVIDER = "console"
+testEnv.SMS_PROVIDER = "console"
 testEnv.PAYSTACK_MOCK_TRANSFERS = "true"
 testEnv.PAYSTACK_REFUND_MOCK_RESULT = "success"
 
 const db = getDb()
 const ts = Date.now()
+
+before(async () => {
+  // Ensures F5 0013 calculation_snapshot columns exist on disposable phase4 PGlite.
+  await initAndSeedDb()
+})
 
 async function seedAdmin(): Promise<string> {
   const adminId = `usr_p4_admin_${ts}`
@@ -552,6 +560,7 @@ describe("Phase 4 — Refund contradiction & funding", () => {
   it("10-12 insufficient commission blocks execute; host wallet never used", async () => {
     const adminId = await seedAdmin()
     const available = await commissionFundsBalance()
+    // REF-B with no unpaid host payouts → Ilé slice ≈ full guest amount; 1040 shortfall must block.
     const ctx = await setupPaidBooking({
       suffix: "nofund",
       status: "CANCELLED",
@@ -565,9 +574,10 @@ describe("Phase 4 — Refund contradiction & funding", () => {
           bookingId: ctx.bookingId,
           reason: "Should block on commission shortfall",
           idempotencyKey: `idem_short_${ts}`,
+          refundMethod: "B",
           amountNaira: available + 1,
         }),
-      /Commission account 1040/
+      /account 1040|Ilé-funded slice/i
     )
     const earnings = await db
       .select()

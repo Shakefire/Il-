@@ -35,6 +35,35 @@ describe("Flutter host API parity", () => {
     assert.match(routes, /\/payout-account/)
     assert.match(routes, /\/media-order/)
     assert.match(routes, /\/properties\/:id\/relist/)
+    assert.match(routes, /\/properties\/:id\/publish/)
     assert.match(routes, /\/onboarding\/submit/)
+  })
+
+  it("exposes Next.js publish compatibility route for mobile", () => {
+    const publishRoute = readFileSync(
+      join(root, "src/app/api/host/properties/[id]/publish/route.ts"),
+      "utf8"
+    )
+    assert.match(publishRoute, /publishProperty/)
+    assert.match(publishRoute, /authenticateNextRequest/)
+    const mobileApi = readFileSync(
+      join(root, "apps/mobile/lib/core/api/ile_api.dart"),
+      "utf8"
+    )
+    assert.match(mobileApi, /\/api\/host\/properties\/\$id\/publish/)
+  })
+
+  it("exposes Next.js promotions CRUD for host discounts (edge + Fastify)", () => {
+    const list = readFileSync(
+      join(root, "src/app/api/host/properties/[id]/promotions/route.ts"),
+      "utf8"
+    )
+    assert.match(list, /listForProperty/)
+    assert.match(list, /create/)
+    const mobileApi = readFileSync(
+      join(root, "apps/mobile/lib/core/api/ile_api.dart"),
+      "utf8"
+    )
+    assert.match(mobileApi, /\/api\/host\/properties\/\$propertyId\/promotions/)
   })
 })

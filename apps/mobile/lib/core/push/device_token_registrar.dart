@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart';
+
+import '../api/api_client.dart';
 import '../api/ile_api.dart';
 
 /// Thin client around `/api/notifications/devices` for FCM / web-push tokens.
@@ -13,15 +16,36 @@ class DeviceTokenRegistrar {
     String provider = 'fcm',
     String? appVersion,
   }) async {
-    await _api.registerDeviceToken(
-      token: token,
-      platform: platform,
-      provider: provider,
-      appVersion: appVersion,
-    );
+    try {
+      await _api.registerDeviceToken(
+        token: token,
+        platform: platform,
+        provider: provider,
+        appVersion: appVersion,
+      );
+    } on ApiException catch (err) {
+      // Token sync before login (or after logout) is expected to 401 — not a crash.
+      if (err.isAuthRequired || err.statusCode == 401) {
+        debugPrint(
+          '[IlePush] device token sync skipped (auth required) '
+          'code=${err.code ?? "AUTH_REQUIRED"}',
+        );
+        return;
+      }
+      debugPrint('[IlePush] device token register failed: ${err.message}');
+      rethrow;
+    }
   }
 
   Future<void> revoke(String token) async {
-    await _api.revokeDeviceToken(token);
+    try {
+      await _api.revokeDeviceToken(token);
+    } on ApiException catch (err) {
+      if (err.isAuthRequired || err.statusCode == 401) {
+        debugPrint('[IlePush] device token revoke skipped (auth required)');
+        return;
+      }
+      rethrow;
+    }
   }
 }

@@ -8,11 +8,11 @@ import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL("https://ilestays.ng"),
   title: {
-    default: "Ilé | Discover Exceptional Shortlet Apartments in Nigeria",
+    default: "Ilé | Your Home Away From Home",
     template: "%s | Ilé",
   },
   description:
-    "Discover verified shortlet apartments and exceptional stays in Abuja and Lagos with Ilé. Explore carefully curated accommodation, secure bookings and trusted hospitality.",
+    "Find quality short-stay apartments in Abuja and Lagos, selected to help you feel at home wherever you go. Stay. Relax. Belong.",
   keywords: [
     "Abuja shortlet",
     "Lagos shortlet",
@@ -20,39 +20,47 @@ export const metadata: Metadata = {
     "Ikoyi stays",
     "Victoria Island serviced apartment",
     "Lekki shortlet",
-    "Nigerian hospitality",
-    "shortlet apartments Nigeria",
-    "verified accommodation Nigeria",
+    "short-stay apartments Abuja",
+    "short-stay apartments Lagos",
+    "Ilé stays",
   ],
-  authors: [{ name: "Ilé Hospitality Ltd." }],
-  creator: "Ilé Hospitality Ltd.",
-  publisher: "Ilé Hospitality Ltd.",
+  authors: [{ name: "Ilé" }],
+  creator: "Ilé",
+  publisher: "Ilé",
+  icons: {
+    icon: [
+      { url: "/brand/ile-logo.png", type: "image/png" },
+      { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-16.png", sizes: "16x16", type: "image/png" },
+    ],
+    apple: [{ url: "/brand/ile-logo.png", sizes: "180x180" }],
+  },
   alternates: {
     canonical: "https://ilestays.ng",
   },
   openGraph: {
-    title: "Ilé | Discover Exceptional Shortlet Apartments in Nigeria",
+    title: "Ilé | Your Home Away From Home",
     description:
-      "Discover verified shortlet apartments and exceptional stays in Abuja and Lagos with Ilé. Carefully curated accommodation with secure bookings.",
+      "Find quality short-stay apartments in Abuja and Lagos, selected to help you feel at home wherever you go.",
     url: "https://ilestays.ng",
     siteName: "Ilé",
     locale: "en_NG",
     type: "website",
     images: [
       {
-        url: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=85",
+        url: "/brand/ile-logo.png",
         width: 1200,
-        height: 630,
-        alt: "Ilé — Exceptional Shortlet Stays in Nigeria",
+        height: 1200,
+        alt: "Ilé — Your Home Away From Home",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Ilé | Discover Exceptional Shortlet Apartments in Nigeria",
+    title: "Ilé | Your Home Away From Home",
     description:
-      "Discover verified shortlet apartments and exceptional stays in Abuja and Lagos with Ilé.",
-    images: ["https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=85"],
+      "Find quality short-stay apartments in Abuja and Lagos, selected to help you feel at home wherever you go.",
+    images: ["/brand/ile-logo.png"],
   },
   verification: {
     google: "googled59b53f63f4e67b9",

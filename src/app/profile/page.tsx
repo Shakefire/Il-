@@ -11,9 +11,13 @@ import {
   Calendar,
   Building2,
   Bell,
+  Heart,
 } from "lucide-react"
 import { useAuth } from "@/context/AuthContext"
 import { authApi } from "@/lib/auth"
+import PageHeader from "@/components/ui/PageHeader"
+import StatusChip from "@/components/ui/StatusChip"
+import Button from "@/components/ui/Button"
 
 export default function ProfilePage() {
   const router = useRouter()
@@ -24,6 +28,10 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [otpSent, setOtpSent] = useState(false)
+  const [otpCode, setOtpCode] = useState("")
+  const [otpBusy, setOtpBusy] = useState(false)
+  const [otpNotice, setOtpNotice] = useState<string | null>(null)
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -40,16 +48,18 @@ export default function ProfilePage() {
 
   if (isLoading || !user) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center bg-[#FAFAF8]">
-        <div className="w-8 h-8 rounded-full border-2 border-[#0B5D45] border-t-transparent animate-spin" />
+      <div className="min-h-[70vh] flex items-center justify-center ile-section-atmosphere">
+        <div
+          className="w-8 h-8 rounded-lg border-2 border-emerald border-t-transparent animate-spin"
+          aria-label="Loading profile"
+        />
       </div>
     )
   }
 
   const isHost = user.role === "host"
   const isAdmin = user.role === "admin"
-  const canEditGuestFields = !isHost || user.role === "guest" || user.role === "host" || !isAdmin
-  // Guests and hosts can update name/phone; no wallet/currency fields.
+  const canEditGuestFields = !isAdmin
 
   const handleLogout = async () => {
     await logout()
@@ -69,35 +79,65 @@ export default function ProfilePage() {
       })
       await refreshUser()
       setMessage("Profile updated.")
-    } catch (err: any) {
-      setError(err.message || "Could not save profile.")
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not save profile.")
     } finally {
       setSaving(false)
     }
   }
 
+  const links = [
+    {
+      href: "/trips",
+      icon: Calendar,
+      title: "My trips",
+      body: "Upcoming stays, arrival details, and history.",
+    },
+    {
+      href: "/saved",
+      icon: Heart,
+      title: "Saved stays",
+      body: "Homes you saved while browsing.",
+    },
+    {
+      href: "/notifications",
+      icon: Bell,
+      title: "Notifications",
+      body: "Booking and account updates.",
+    },
+    {
+      href: isHost ? "/host/dashboard" : "/become-a-host",
+      icon: Building2,
+      title: isHost ? "Host dashboard" : "Become a host",
+      body: isHost
+        ? "Manage listings, bookings, and earnings."
+        : "List a verified stay for travelers.",
+    },
+  ]
+
   return (
-    <div className="min-h-screen bg-[#FAFAF8] py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen ile-section-atmosphere py-10 sm:py-14 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto space-y-8">
-        <div className="bg-white border border-[#E7E5E0] rounded-2xl p-6 sm:p-8 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-          <div className="flex items-center gap-5">
-            <div className="w-20 h-20 rounded-2xl bg-[#0B5D45] text-white flex items-center justify-center font-display text-3xl font-normal shadow-sm">
+        <div className="ile-panel p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+          <div className="flex items-center gap-5 min-w-0">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-[10px] bg-emerald text-white flex items-center justify-center font-display text-3xl font-normal shrink-0">
               {user.firstName?.[0]?.toUpperCase() || user.email[0].toUpperCase()}
             </div>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-2xl font-bold text-[#171717]">
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-2xl font-display font-normal text-primary tracking-tight">
                   {user.firstName
                     ? `${user.firstName} ${user.lastName || ""}`.trim()
-                    : "User Profile"}
+                    : "Your account"}
                 </h1>
-                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#EDF3F0] text-[#0B5D45] uppercase tracking-wider">
-                  <span>{user.role || "Guest"}</span>
-                </span>
+                <StatusChip
+                  label={(user.role || "guest").toString()}
+                  tone="success"
+                />
               </div>
-              <p className="text-sm text-[#6B6B67] mt-1 flex items-center gap-1.5">
-                <Mail size={14} className="text-[#8B8B86]" />
-                <span>{user.email}</span>
+              <p className="text-sm text-primary-secondary flex items-center gap-1.5 truncate">
+                <Mail size={14} className="text-primary-muted shrink-0" aria-hidden="true" />
+                <span className="truncate">{user.email}</span>
               </p>
             </div>
           </div>
@@ -105,163 +145,128 @@ export default function ProfilePage() {
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-sm font-medium transition-colors"
+            className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-lg border border-[var(--status-critical-border)] text-[var(--status-critical-text)] hover:bg-[var(--status-critical-bg)] text-sm font-medium transition-colors cursor-pointer"
           >
-            <LogOut size={16} />
-            <span>Log Out</span>
+            <LogOut size={16} aria-hidden="true" />
+            Log out
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <Link
-            href="/trips"
-            className="bg-white border border-[#E7E5E0] hover:border-[#0B5D45] rounded-2xl p-6 transition-all hover:shadow-md group block"
-          >
-            <div className="flex items-start justify-between">
-              <div className="w-12 h-12 rounded-xl bg-[#EDF3F0] text-[#0B5D45] flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
-                <Calendar size={22} />
-              </div>
-              <ChevronRight
-                size={18}
-                className="text-[#8B8B86] group-hover:text-[#0B5D45] transition-colors mt-2"
-              />
-            </div>
-            <h2 className="text-lg font-bold text-[#171717] group-hover:text-[#0B5D45] transition-colors">
-              My Trips &amp; Reservations
-            </h2>
-            <p className="text-sm text-[#6B6B67] mt-1.5 leading-relaxed">
-              Review upcoming stays and reservation history.
-            </p>
-          </Link>
+        <PageHeader
+          eyebrow="Account"
+          title="Shortcuts"
+          description="Trips, saved stays, and hosting tools."
+        />
 
-          <Link
-            href="/notifications"
-            className="bg-white border border-[#E7E5E0] hover:border-[#0B5D45] rounded-2xl p-6 transition-all hover:shadow-md group block"
-          >
-            <div className="flex items-start justify-between">
-              <div className="w-12 h-12 rounded-xl bg-[#EDF3F0] text-[#0B5D45] flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
-                <Bell size={22} />
-              </div>
-              <ChevronRight
-                size={18}
-                className="text-[#8B8B86] group-hover:text-[#0B5D45] transition-colors mt-2"
-              />
-            </div>
-            <h2 className="text-lg font-bold text-[#171717] group-hover:text-[#0B5D45] transition-colors">
-              Notifications
-            </h2>
-            <p className="text-sm text-[#6B6B67] mt-1.5 leading-relaxed">
-              Booking updates and account alerts in one inbox.
-            </p>
-          </Link>
-
-          <Link
-            href={isHost ? "/host/dashboard" : "/become-a-host"}
-            className="bg-white border border-[#E7E5E0] hover:border-[#0B5D45] rounded-2xl p-6 transition-all hover:shadow-md group block md:col-span-2"
-          >
-            <div className="flex items-start justify-between">
-              <div className="w-12 h-12 rounded-xl bg-[#EDF3F0] text-[#0B5D45] flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
-                <Building2 size={22} />
-              </div>
-              <ChevronRight
-                size={18}
-                className="text-[#8B8B86] group-hover:text-[#0B5D45] transition-colors mt-2"
-              />
-            </div>
-            <h2 className="text-lg font-bold text-[#171717] group-hover:text-[#0B5D45] transition-colors">
-              {isHost ? "Host Dashboard" : "Become a Host"}
-            </h2>
-            <p className="text-sm text-[#6B6B67] mt-1.5 leading-relaxed">
-              {isHost
-                ? "Manage properties and track reservation earnings."
-                : "List your apartment or villa for verified travelers."}
-            </p>
-          </Link>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {links.map((item) => {
+            const Icon = item.icon
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="ile-panel p-5 sm:p-6 transition-colors hover:border-emerald group block min-h-[44px]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="w-11 h-11 rounded-lg bg-sage text-emerald flex items-center justify-center mb-3">
+                    <Icon size={20} aria-hidden="true" />
+                  </div>
+                  <ChevronRight
+                    size={18}
+                    className="text-primary-muted group-hover:text-emerald transition-colors mt-2"
+                    aria-hidden="true"
+                  />
+                </div>
+                <h2 className="text-lg font-semibold text-primary group-hover:text-emerald transition-colors">
+                  {item.title}
+                </h2>
+                <p className="text-sm text-primary-secondary mt-1.5 leading-relaxed">
+                  {item.body}
+                </p>
+              </Link>
+            )
+          })}
 
           {isAdmin && (
             <Link
               href="/admin"
-              className="bg-amber-50/50 border border-amber-200 hover:border-amber-400 rounded-2xl p-6 transition-all hover:shadow-md group block md:col-span-2"
+              className="ile-panel p-5 sm:p-6 border-amber-200 bg-amber-50/40 hover:border-amber-400 group block md:col-span-2"
             >
-              <div className="flex items-start justify-between">
-                <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
-                  <ShieldCheck size={22} />
+              <div className="flex items-start justify-between gap-3">
+                <div className="w-11 h-11 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center mb-3">
+                  <ShieldCheck size={20} aria-hidden="true" />
                 </div>
                 <ChevronRight
                   size={18}
-                  className="text-amber-600 group-hover:text-amber-800 transition-colors mt-2"
+                  className="text-amber-600 mt-2"
+                  aria-hidden="true"
                 />
               </div>
-              <h2 className="text-lg font-bold text-amber-950 group-hover:text-amber-900 transition-colors">
-                Platform Administration
-              </h2>
+              <h2 className="text-lg font-semibold text-amber-950">Admin portal</h2>
               <p className="text-sm text-amber-800/80 mt-1.5 leading-relaxed">
-                Review listings, monitor bookings, and inspect audit logs.
+                Review hosts, listings, bookings, and financial ops.
               </p>
             </Link>
           )}
         </div>
 
-        <form
-          onSubmit={handleSave}
-          className="bg-white border border-[#E7E5E0] rounded-2xl p-6 sm:p-8 shadow-sm space-y-6"
-        >
-          <div className="border-b border-[#F2F0EB] pb-4">
-            <h2 className="text-lg font-bold text-[#171717]">Account Information</h2>
-            <p className="text-sm text-[#6B6B67] mt-0.5">
-              Name and phone used for reservation communication. Email cannot be
-              changed here. No wallet or currency preference on guest profile.
+        <form onSubmit={handleSave} className="ile-panel p-6 sm:p-8 space-y-6">
+          <div className="border-b border-border-subtle pb-4">
+            <h2 className="text-lg font-semibold text-primary">Account details</h2>
+            <p className="text-sm text-primary-secondary mt-0.5">
+              Name and phone used for booking communication. Email cannot be
+              changed here.
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <label className="block">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#8B8B86]">
-                First Name
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-primary-muted">
+                First name
               </span>
               <input
                 type="text"
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-[#E7E5E0] px-3 py-2.5 text-[15px] text-[#171717] focus:outline-none focus:ring-2 focus:ring-[#0B5D45]/40"
+                className="ile-input"
                 autoComplete="given-name"
                 required
               />
             </label>
-            <label className="block">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#8B8B86]">
-                Last Name
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-primary-muted">
+                Last name
               </span>
               <input
                 type="text"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-[#E7E5E0] px-3 py-2.5 text-[15px] text-[#171717] focus:outline-none focus:ring-2 focus:ring-[#0B5D45]/40"
+                className="ile-input"
                 autoComplete="family-name"
                 required
               />
             </label>
-            <label className="block">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#8B8B86]">
-                Email Address
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-primary-muted">
+                Email
               </span>
               <input
                 type="email"
                 value={user.email}
                 disabled
-                className="mt-1.5 w-full rounded-xl border border-[#E7E5E0] bg-[#F7F6F3] px-3 py-2.5 text-[15px] text-[#6B6B67]"
+                className="ile-input"
                 aria-readonly="true"
               />
             </label>
-            <label className="block">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#8B8B86]">
-                Phone Number
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-primary-muted">
+                Phone
               </span>
               <input
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-[#E7E5E0] px-3 py-2.5 text-[15px] text-[#171717] focus:outline-none focus:ring-2 focus:ring-[#0B5D45]/40"
+                className="ile-input"
                 autoComplete="tel"
                 placeholder="0803…"
               />
@@ -269,26 +274,99 @@ export default function ProfilePage() {
           </div>
 
           {message && (
-            <p className="text-sm text-[#0B5D45]" role="status">
+            <p className="text-sm text-emerald" role="status">
               {message}
             </p>
           )}
           {error && (
-            <p className="text-sm text-red-600" role="alert">
+            <p className="text-sm text-[var(--status-critical-text)]" role="alert">
               {error}
             </p>
           )}
 
           {canEditGuestFields && (
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#0B5D45] text-white text-sm font-semibold hover:bg-[#094c38] disabled:opacity-60 transition-colors min-h-[44px]"
-            >
-              {saving ? "Saving…" : "Save profile"}
-            </button>
+            <Button type="submit" isLoading={saving} loadingText="Saving…">
+              Save profile
+            </Button>
           )}
         </form>
+
+        <section className="ile-panel p-6 sm:p-8 space-y-4">
+          <div className="border-b border-border-subtle pb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold text-primary">Phone verification</h2>
+              <p className="text-sm text-primary-secondary mt-0.5">
+                Verify your phone number via SMS OTP for booking and security alerts.
+              </p>
+            </div>
+            {(user as any).phoneVerified && (
+              <StatusChip tone="success" label="Verified" />
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={otpBusy || !phone.trim()}
+              onClick={async () => {
+                setOtpBusy(true)
+                setOtpNotice(null)
+                try {
+                  await authApi.sendPhoneOtp(phone.trim())
+                  setOtpSent(true)
+                  setOtpNotice("A 6-digit SMS code has been sent to your phone.")
+                } catch (err: any) {
+                  setOtpNotice(err?.message || "Could not send verification code.")
+                } finally {
+                  setOtpBusy(false)
+                }
+              }}
+              className="px-4 py-2.5 rounded-lg border border-border bg-white text-sm font-medium text-primary hover:bg-surface-muted disabled:opacity-50 cursor-pointer"
+            >
+              {otpBusy ? "Sending…" : otpSent ? "Resend SMS code" : "Send SMS code"}
+            </button>
+            {otpSent && (
+              <>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="6-digit code"
+                  className="ile-input !w-36"
+                  aria-label="Phone verification code"
+                />
+                <button
+                  type="button"
+                  disabled={otpBusy || otpCode.length < 6}
+                  onClick={async () => {
+                    setOtpBusy(true)
+                    setOtpNotice(null)
+                    try {
+                      await authApi.verifyPhone(otpCode)
+                      setOtpNotice("Phone number verified.")
+                      setOtpSent(false)
+                      setOtpCode("")
+                      await refreshUser()
+                    } catch (err: any) {
+                      setOtpNotice(err?.message || "Invalid or expired code.")
+                    } finally {
+                      setOtpBusy(false)
+                    }
+                  }}
+                  className="px-4 py-2.5 rounded-lg bg-[#0B5D45] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+                >
+                  Verify
+                </button>
+              </>
+            )}
+          </div>
+          {otpNotice && (
+            <p className="text-sm text-primary-secondary" role="status">
+              {otpNotice}
+            </p>
+          )}
+        </section>
       </div>
     </div>
   )

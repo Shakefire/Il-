@@ -140,7 +140,14 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
         if (res) {
           const profile = res.profile || {};
           const userObj = res.user || {};
-          const draftProp = res.propertyDraft || {};
+          let draftProp: any = res.propertyDraft || {};
+          if (!draftProp?.title && typeof profile.propertyDraftData === "string" && profile.propertyDraftData.trim()) {
+            try {
+              draftProp = JSON.parse(profile.propertyDraftData);
+            } catch {
+              draftProp = {};
+            }
+          }
 
           remoteData = {
             firstName: userObj.firstName || "",
@@ -167,7 +174,7 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
             bankAccountName: profile.bankAccountName || localDraft.bankAccountName || "",
             verificationStatus: res.verificationStatus || "REGISTERED",
             reviewFeedback: res.reviewFeedback || null,
-            onboardingStep: res.onboardingStep || 1,
+            onboardingStep: res.step || profile.onboardingStep || res.onboardingStep || 1,
             isApplicationSubmitted: ["UNDER_REVIEW", "APPROVED"].includes(res.verificationStatus),
           };
 
@@ -177,7 +184,7 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
             remoteData.neighborhood = draftProp.neighborhood || "Maitama";
             remoteData.bedrooms = draftProp.bedrooms || 2;
             remoteData.bathrooms = draftProp.bathrooms || 2;
-            remoteData.nightlyRate = draftProp.pricePerNight || 65000;
+            remoteData.nightlyRate = draftProp.nightlyRate || draftProp.pricePerNight || 65000;
             remoteData.powerType = draftProp.powerType || "Solar + Inverter with Generator Backup";
           }
         }
@@ -266,6 +273,9 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
         });
       } else if (stepNumber === 4) {
         await api.updateHostOnboardingAuthority({
+          hostType: data.hostType,
+          companyName: data.companyName,
+          companyRegistrationNumber: data.companyRegNumber,
           authorityDocType: data.authorityDocType,
           authorityDocUrl: data.authorityDocUrl,
           bankName: data.bankName,

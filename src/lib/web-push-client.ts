@@ -165,6 +165,11 @@ export const enableWebPushAfterUserAction = async (): Promise<WebPushSyncResult>
   }
 }
 
+/** User disable path — unsubscribes + removes device row while keeping session. */
+export const disableWebPush = async (): Promise<WebPushSyncResult> => {
+  return revokeWebPushOnLogout()
+}
+
 /** Best-effort revoke on logout. */
 export const revokeWebPushOnLogout = async (): Promise<WebPushSyncResult> => {
   if (!isPushSupported()) {

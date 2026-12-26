@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -52,6 +53,7 @@ class _ReserveScreenState extends State<ReserveScreen> {
   String? _phoneError;
   String? _availabilityWarning;
   bool _revalidatingAvailability = false;
+  Map<String, dynamic>? _quote;
 
   @override
   void initState() {
@@ -84,6 +86,12 @@ class _ReserveScreenState extends State<ReserveScreen> {
         }
         if (session.hasDates) {
           _checkAvailability(property.id, session.checkIn!, session.checkOut!);
+          _loadQuote(
+            property.id,
+            session.checkIn!,
+            session.checkOut!,
+            session.guests,
+          );
         }
       }
       try {
@@ -122,6 +130,27 @@ class _ReserveScreenState extends State<ReserveScreen> {
         _error = GuestFlowError.from(err, surface: 'property');
         _loadingProperty = false;
       });
+    }
+  }
+
+  Future<void> _loadQuote(
+    String propertyId,
+    String checkIn,
+    String checkOut,
+    int guests,
+  ) async {
+    try {
+      final Map<String, dynamic> quote = await context.read<IleApi>().quoteStay(
+            propertyId: propertyId,
+            checkIn: checkIn,
+            checkOut: checkOut,
+            guestCount: guests,
+          );
+      if (!mounted) return;
+      setState(() => _quote = quote);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _quote = null);
     }
   }
 
@@ -177,6 +206,7 @@ class _ReserveScreenState extends State<ReserveScreen> {
       final String endStr = DateFormat('yyyy-MM-dd').format(picked.end);
       session.setDates(start: startStr, end: endStr);
       await _checkAvailability(property.id, startStr, endStr);
+      await _loadQuote(property.id, startStr, endStr, session.guests);
     }
   }
 
@@ -190,7 +220,7 @@ class _ReserveScreenState extends State<ReserveScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('This listing allows up to $maxCapacity guests.'),
-          backgroundColor: const Color(0xFF073B2E),
+          backgroundColor: const Color(0xFF0B5D45),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -314,6 +344,9 @@ class _ReserveScreenState extends State<ReserveScreen> {
               'Those dates are no longer available for this stay.',
         );
       }
+      final int? merchandise =
+          (_quote?['merchandiseTotal'] as num?)?.toInt() ??
+              (_quote?['accommodationSubtotal'] as num?)?.toInt();
       final IleBooking booking = await api.createBooking(
         propertyId: property.id,
         guestFirstName: _firstName.text.trim(),
@@ -323,6 +356,7 @@ class _ReserveScreenState extends State<ReserveScreen> {
         guestCount: session.guests,
         checkInDate: session.checkIn!,
         checkOutDate: session.checkOut!,
+        clientSubmittedTotal: merchandise,
       );
       if (!mounted) return;
       context.go(
@@ -355,10 +389,13 @@ class _ReserveScreenState extends State<ReserveScreen> {
       return Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
-          backgroundColor: AppColors.background,
+          backgroundColor: EditorialColors.background,
+          foregroundColor: EditorialColors.ink,
+          systemOverlayStyle: SystemUiOverlayStyle.dark,
           elevation: 0,
+          scrolledUnderElevation: 0,
           leading: const IleCircularBackButton(),
-          title: Text('Review your request', style: AppTypography.cardTitle),
+          title: Text('Review your request', style: AppTypography.screenTitle),
         ),
         body: IleErrorState(
           title: _error?.title ?? 'Property unavailable',
@@ -369,18 +406,44 @@ class _ReserveScreenState extends State<ReserveScreen> {
     }
 
     final int nights = session.nightsCount();
-    final GuestPriceEstimate estimate = GuestPriceEstimate.fromNightly(
+    final GuestPriceEstimate fallback = GuestPriceEstimate.fromNightly(
       nightlyRate: property.pricePerNight,
       nights: nights < 1 ? 0 : nights,
     );
+    final int discountAmount = (_quote?['discountAmount'] as num?)?.toInt() ?? 0;
+    final GuestPriceEstimate estimate = _quote == null
+        ? fallback
+        : GuestPriceEstimate(
+            nightlyRate: discountAmount > 0
+                ? ((_quote!['discountedNightlyPrice'] as num?)?.toInt() ??
+                    property.pricePerNight)
+                : ((_quote!['listNightlyPrice'] as num?)?.toInt() ??
+                    property.pricePerNight),
+            nights: nights < 1 ? 0 : nights,
+            accommodationSubtotal:
+                (_quote!['accommodationSubtotal'] as num?)?.toInt() ??
+                    fallback.accommodationSubtotal,
+            processingFee:
+                (_quote!['paystackFeeEstimate'] as num?)?.toInt() ??
+                    fallback.processingFee,
+            estimatedTotal:
+                (_quote!['estimatedTotalWithGatewayFee'] as num?)?.toInt() ??
+                    fallback.estimatedTotal,
+            merchandise:
+                (_quote!['merchandiseTotal'] as num?)?.toInt() ??
+                    fallback.merchandiseAmount,
+          );
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: EditorialColors.background,
+        foregroundColor: EditorialColors.ink,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: const IleCircularBackButton(),
-        title: Text('Review your request', style: AppTypography.cardTitle),
+        title: Text('Review your request', style: AppTypography.screenTitle),
       ),
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
@@ -394,7 +457,7 @@ class _ReserveScreenState extends State<ReserveScreen> {
               border: Border.all(color: const Color(0xFFE7E5E0)),
               boxShadow: const [
                 BoxShadow(
-                  color: Color(0x08073B2E),
+                  color: Color(0x080B5D45),
                   blurRadius: 10,
                   offset: Offset(0, 4),
                 ),
@@ -487,7 +550,7 @@ class _ReserveScreenState extends State<ReserveScreen> {
                       child: Text(
                         session.hasDates ? 'Change' : 'Select dates',
                         style: AppTypography.supporting.copyWith(
-                          color: const Color(0xFF073B2E),
+                          color: const Color(0xFF0B5D45),
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -512,13 +575,15 @@ class _ReserveScreenState extends State<ReserveScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Number of Guests', style: AppTypography.cardTitle.copyWith(fontSize: 15)),
-                        const SizedBox(height: 2),
-                        Text('Up to ${property.maxGuests} max capacity', style: AppTypography.caption),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Number of Guests', style: AppTypography.cardTitle.copyWith(fontSize: 15)),
+                          const SizedBox(height: 2),
+                          Text('Up to ${property.maxGuests} guests', style: AppTypography.caption),
+                        ],
+                      ),
                     ),
                     Row(
                       children: [
@@ -599,15 +664,21 @@ class _ReserveScreenState extends State<ReserveScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.tune_rounded, size: 16, color: Color(0xFF073B2E)),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Marketplace Search Preferences',
-                          style: AppTypography.cardTitle.copyWith(fontSize: 14),
-                        ),
-                      ],
+                    Expanded(
+                      child: Row(
+                        children: [
+                          const Icon(Icons.tune_rounded, size: 16, color: Color(0xFF0B5D45)),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Stay preferences',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.cardTitle.copyWith(fontSize: 14),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     TextButton(
                       onPressed: _handleOpenFilters,
@@ -619,7 +690,7 @@ class _ReserveScreenState extends State<ReserveScreen> {
                       child: Text(
                         'Refine',
                         style: AppTypography.supporting.copyWith(
-                          color: const Color(0xFF073B2E),
+                          color: const Color(0xFF0B5D45),
                           fontWeight: FontWeight.w700,
                           fontSize: 13,
                         ),
@@ -690,7 +761,7 @@ class _ReserveScreenState extends State<ReserveScreen> {
                           color: matches ? const Color(0xFFEBF3F0) : const Color(0xFFF3F2EE),
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(
-                            color: matches ? const Color(0xFF073B2E).withValues(alpha: 0.3) : const Color(0xFFE2DFD6),
+                            color: matches ? const Color(0xFF0B5D45).withValues(alpha: 0.3) : const Color(0xFFE2DFD6),
                           ),
                         ),
                         child: Row(
@@ -699,7 +770,7 @@ class _ReserveScreenState extends State<ReserveScreen> {
                             Icon(
                               matches ? Icons.check_circle_outline : Icons.info_outline,
                               size: 12,
-                              color: matches ? const Color(0xFF073B2E) : const Color(0xFF6E6B64),
+                              color: matches ? const Color(0xFF0B5D45) : const Color(0xFF6E6B64),
                             ),
                             const SizedBox(width: 4),
                             Text(
@@ -707,7 +778,7 @@ class _ReserveScreenState extends State<ReserveScreen> {
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
-                                color: matches ? const Color(0xFF073B2E) : const Color(0xFF6E6B64),
+                                color: matches ? const Color(0xFF0B5D45) : const Color(0xFF6E6B64),
                               ),
                             ),
                           ],
@@ -733,6 +804,12 @@ class _ReserveScreenState extends State<ReserveScreen> {
             label: 'Number of nights',
             value: '$nights',
           ),
+          if (discountAmount > 0)
+            _PriceRow(
+              label: 'Stay discount',
+              value:
+                  '−₦${IleFormatters.formatInteger(discountAmount)}',
+            ),
           _PriceRow(
             label: 'Stay subtotal',
             value: '₦${IleFormatters.formatInteger(estimate.accommodationSubtotal)}',
@@ -863,14 +940,14 @@ class _StepperButton extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           border: Border.all(
-            color: enabled ? const Color(0xFF073B2E) : const Color(0xFFDCD8D0),
+            color: enabled ? const Color(0xFF0B5D45) : const Color(0xFFDCD8D0),
           ),
           color: enabled ? Colors.transparent : const Color(0xFFF5F4F0),
         ),
         child: Icon(
           icon,
           size: 16,
-          color: enabled ? const Color(0xFF073B2E) : const Color(0xFFA09C94),
+          color: enabled ? const Color(0xFF0B5D45) : const Color(0xFFA09C94),
         ),
       ),
     );
@@ -923,7 +1000,7 @@ class _CriteriaPillRow extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF073B2E),
+                  color: Color(0xFF0B5D45),
                 ),
               ),
             ),

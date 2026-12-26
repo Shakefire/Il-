@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -10,6 +11,7 @@ import '../../core/api/api_client.dart';
 import '../../core/constants/app_routes.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/models/user.dart';
+import '../../core/services/notification_router.dart';
 import '../../core/state/session_store.dart';
 import '../../core/utils/validators.dart';
 import '../../shared/widgets/widgets.dart';
@@ -63,6 +65,7 @@ class _LoginScreenState extends State<LoginScreen> {
         email: cleanEmail,
         password: _passwordController.text,
       );
+      TextInput.finishAutofillContext();
 
       if (!mounted) return;
       setState(() => _isSubmitting = false);
@@ -88,7 +91,9 @@ class _LoginScreenState extends State<LoginScreen> {
             : 'Signed in successfully.',
         tone: IleAlertTone.info,
       );
-      context.go(target);
+      if (!NotificationRouter.resumePendingIfAny(context)) {
+        context.go(target);
+      }
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
@@ -141,7 +146,8 @@ class _LoginScreenState extends State<LoginScreen> {
     return AuthHeroScaffold(
       supportingText: AppStrings.authSupporting,
       cardTopFraction: AppSpacing.authCardTopFractionLogin,
-      child: Column(
+      child: AutofillGroup(
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           IleInput(
@@ -154,6 +160,7 @@ class _LoginScreenState extends State<LoginScreen> {
             compact: true,
             autocorrect: false,
             enableSuggestions: false,
+            autofillHints: const <String>[AutofillHints.email, AutofillHints.username],
             prefixIcon: const Icon(Icons.mail_outline_rounded),
             onChanged: (_) {
               if (_emailError != null) {
@@ -170,6 +177,7 @@ class _LoginScreenState extends State<LoginScreen> {
             errorText: _passwordError,
             textInputAction: TextInputAction.done,
             compact: true,
+            autofillHints: const <String>[AutofillHints.password],
             prefixIcon: const Icon(Icons.lock_outline_rounded),
             onSubmitted: (_) => _handleSignIn(),
             onChanged: (_) {
@@ -242,6 +250,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
           ),
         ],
+      ),
       ),
     );
   }

@@ -46,8 +46,10 @@ export async function adminRoutes(fastify: FastifyInstance) {
     const session = await requireRole(request, reply, ["admin"]);
     if (!session) return;
 
-    const pagination = parsePagination(request.query as Record<string, any>);
-    const result = await adminService.getProperties(pagination);
+    const query = (request.query || {}) as Record<string, any>;
+    const pagination = parsePagination(query);
+    const statusFilter = typeof query.status === "string" ? query.status : undefined;
+    const result = await adminService.getProperties(pagination, statusFilter);
     return reply.send({ success: true, ...result });
   });
 
@@ -119,6 +121,20 @@ export async function adminRoutes(fastify: FastifyInstance) {
     const pagination = parsePagination(request.query as Record<string, any>);
     const result = await adminService.getBookings(pagination);
     return reply.send({ success: true, ...result });
+  });
+
+  // GET /api/admin/properties/:id/promotions — inspect host promotions + lifecycle
+  fastify.get("/properties/:id/promotions", async (request, reply) => {
+    const session = await requireRole(request, reply, ["admin"]);
+    if (!session) return;
+    const { id } = request.params as { id: string };
+    try {
+      const { promotionsService } = await import("../promotions/promotions.service");
+      const promotions = await promotionsService.adminListForProperty(id, false);
+      return reply.send({ propertyId: id, promotions });
+    } catch (err: any) {
+      return reply.status(err.statusCode || 400).send({ error: err.message });
+    }
   });
 
   // GET /api/admin/audit-logs

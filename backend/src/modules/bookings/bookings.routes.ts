@@ -107,7 +107,8 @@ export async function bookingsRoutes(fastify: FastifyInstance) {
       const result = await bookingsService.expireDueBookings(limit || 100);
       return reply.send({ success: true, ...result });
     } catch (error: any) {
-      return reply.status(500).send({ error: error.message });
+      const { replyWithError } = await import("../../lib/errors");
+      return replyWithError(reply, error, 500);
     }
   });
 
@@ -135,6 +136,32 @@ export async function bookingsRoutes(fastify: FastifyInstance) {
     }
   });
 
+  // GET /api/bookings/quote — Authoritative stay pricing (same engine as create)
+  fastify.get("/quote", async (request, reply) => {
+    const query = request.query as {
+      propertyId?: string
+      checkIn?: string
+      checkOut?: string
+      guestCount?: string
+    }
+    if (!query.propertyId || !query.checkIn || !query.checkOut) {
+      return reply.status(400).send({
+        error: "Missing required query parameters: propertyId, checkIn, checkOut.",
+      })
+    }
+    try {
+      const result = await bookingsService.quoteStay({
+        propertyId: query.propertyId,
+        checkInDate: query.checkIn,
+        checkOutDate: query.checkOut,
+        guestCount: query.guestCount ? Number(query.guestCount) : undefined,
+      })
+      return reply.send(result)
+    } catch (error: any) {
+      return reply.status(error.statusCode || 400).send({ error: error.message, code: error.code })
+    }
+  })
+
   // POST /api/bookings/reminders/process — Process upcoming arrival reminders
   fastify.post("/reminders/process", async (request, reply) => {
     const ok = await assertCronOrAdmin(request, reply);
@@ -144,7 +171,8 @@ export async function bookingsRoutes(fastify: FastifyInstance) {
       const result = await bookingsService.processUpcomingArrivalReminders(date);
       return reply.send(result);
     } catch (error: any) {
-      return reply.status(500).send({ error: error.message });
+      const { replyWithError } = await import("../../lib/errors");
+      return replyWithError(reply, error, 500);
     }
   });
 
@@ -171,6 +199,27 @@ export async function bookingsRoutes(fastify: FastifyInstance) {
       return reply
         .status(error.statusCode || 400)
         .send({ error: error.message, code: error.code });
+    }
+  });
+
+  // GET /api/bookings/:id/refund-estimate — Authoritative guest cancel estimate (REF-C)
+  fastify.get("/:id/refund-estimate", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const query = request.query as { accessToken?: string };
+    const headerToken = request.headers["x-access-token"] as string | undefined;
+    const session = extractSession(request);
+    const tokenOrUserId = query.accessToken || headerToken || session?.userId;
+    if (!tokenOrUserId) {
+      return reply.status(401).send({ error: "Authentication or booking access token required." });
+    }
+    try {
+      const estimate = await bookingsService.getGuestRefundEstimate(id, tokenOrUserId);
+      return reply.send({ success: true, estimate });
+    } catch (error: any) {
+      return reply.status(error.statusCode || 400).send({
+        error: error.message,
+        code: error.code,
+      });
     }
   });
 
@@ -258,11 +307,22 @@ export async function bookingsRoutes(fastify: FastifyInstance) {
 
   // GET /api/bookings/:id/contact — ordinary stay details / arrival notes
   fastify.get("/:id/contact", async (request: any, reply: any) => {
-    const session = await authenticateRequest(request, reply);
-    if (!session) return;
+    const session = extractSession(request);
+    const query = (request.query || {}) as { token?: string; accessToken?: string };
+    const accessToken =
+      query.token ||
+      query.accessToken ||
+      (request.headers["x-access-token"] as string | undefined);
+    if (!session && !accessToken) {
+      return reply.status(401).send({ error: "Sign in to view stay details." });
+    }
     const { id } = request.params as { id: string };
     try {
-      const result = await bookingsService.getBookingContact(id, session.userId);
+      const result = await bookingsService.getBookingContact(
+        id,
+        session?.userId || null,
+        accessToken || null
+      );
       return reply.send(result);
     } catch (error: any) {
       return reply.status(error.statusCode || 404).send({ error: error.message });

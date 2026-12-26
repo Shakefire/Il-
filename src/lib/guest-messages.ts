@@ -27,26 +27,26 @@ export const GuestMessages = {
   unpaidCancelConfirm: "Cancel request",
   paidCancelTitle: "Cancel booking?",
   paidCancelBody:
-    "Request cancellation for this confirmed stay. Ilé reviews refunds — you won't trigger a bank refund yourself.",
+    "Send a cancellation request for this confirmed stay. Our team will review your refund in line with the cancellation policy.",
   paidCancelKeep: "Keep booking",
   paidCancelConfirm: "Request cancellation",
   findAnotherStay: "Find another stay",
   exploreStays: "Explore stays",
   paymentConfirmedTitle: "Payment confirmed",
   paymentConfirmedBody:
-    "Your stay is confirmed. Arrival details are unlocked for this booking.",
+    "Your stay is confirmed. Arrival details are now available in your booking.",
   paymentProcessingTitle: "Confirming your payment",
   paymentProcessingBody:
-    "We're verifying your payment. Don't pay again — refresh in a moment if the status hasn't updated.",
+    "We're checking your payment. Please don't pay again — refresh in a moment if the status hasn't updated.",
   paymentFailedTitle: "Payment not completed",
   paymentFailedBody:
-    "We couldn't confirm this payment. If your bank shows a debit, it usually reverses automatically, or write support@ilestays.ng.",
+    "We couldn't confirm this payment. If your account was debited, don't pay again until the transaction has been checked.",
   latePaymentTitle: "Payment received — stay not confirmed",
   latePaymentBody:
-    "A payment arrived after this booking was no longer payable. Your stay was not confirmed. Ilé is reviewing a refund — do not pay again.",
+    "Your payment arrived after the booking deadline passed, so your stay wasn't confirmed. Our team is reviewing a refund — please don't pay again.",
   emptyTripsTitle: "No trips yet",
-  emptyTripsBody: "When you request a stay, it will show up here with its status.",
-  genericError: "Something went wrong. Try again.",
+  emptyTripsBody: "When you request a stay, it will appear here with its status.",
+  genericError: "We couldn't complete that right now. Please try again.",
 } as const
 
 export function guestStatusLabel(status: string): string {
@@ -100,6 +100,12 @@ export function sanitizeGuestAlert(raw?: string | null): string {
   if (upper === "CANCELLED" || upper === "FAILED") return GuestMessages.cancelled
   if (upper === "REQUESTED") {
     return "Your refund request is with Ilé for review."
+  }
+  if (/status\s*code\s*403|\b403\b|forbidden/i.test(trimmed)) {
+    return "You don't have permission to make this change."
+  }
+  if (/failed to update/i.test(trimmed)) {
+    return "We couldn't save your changes. Please try again."
   }
   if (
     /status\s*[:=]?\s*\d{3}/i.test(trimmed) ||

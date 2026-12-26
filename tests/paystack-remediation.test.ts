@@ -354,7 +354,7 @@ test("Suite: Ilé Paystack Remediation & Financial Integrity", async (t) => {
     const result = await handlePaystackWebhook(revPayload, sig);
     assert.equal(result.processed, true);
 
-    // Verify payout updated to REVERSED
+    // Reversal restores withdrawable wallet status; transferStatus records REVERSED.
     const [revPayout] = await db
       .select()
       .from(schema.payouts)
@@ -362,7 +362,7 @@ test("Suite: Ilé Paystack Remediation & Financial Integrity", async (t) => {
       .limit(1);
 
     assert.ok(revPayout);
-    assert.equal(revPayout.status, "REVERSED");
+    assert.equal(revPayout.status, "READY_FOR_PAYOUT");
     assert.equal(revPayout.transferStatus, "REVERSED");
 
     // Verify compensating ledger entry posted
@@ -378,7 +378,7 @@ test("Suite: Ilé Paystack Remediation & Financial Integrity", async (t) => {
 
   // ─── Phase 3: Refund Error Handling ───
   await t.test("Phase 3: processRefund aborts transaction and does not credit ledger if refund fails", async () => {
-    // Attempting to refund a non-existent booking throws without creating refund records
+    // Unauthorized actor is rejected before any refund mutation (admin gate first).
     await assert.rejects(
       async () => {
         await FinanceService.processRefund("admin_test_01", {
@@ -387,7 +387,7 @@ test("Suite: Ilé Paystack Remediation & Financial Integrity", async (t) => {
         });
       },
       {
-        message: /Booking non_existent_booking_id not found/i,
+        message: /authorized admin/i,
       }
     );
   });

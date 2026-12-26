@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { OnboardingProvider, useOnboarding } from "@/context/OnboardingContext";
+import BrandLogo from "@/components/BrandLogo";
 
 function OnboardingHeader() {
   const router = useRouter();
@@ -26,15 +27,8 @@ function OnboardingHeader() {
   return (
     <header className="w-full bg-white border-b border-[#E5E7EB] sticky top-0 z-30">
       <div className="w-full max-w-4xl lg:max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        {/* Ilé Wordmark: Serif typeface with brand color period block */}
-        <Link href="/" className="inline-flex items-baseline group focus:outline-none" aria-label="Ilé Home">
-          <span className="font-serif text-[24px] sm:text-[26px] font-normal tracking-tight text-[#111827]">
-            Ilé
-          </span>
-          <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#1C3D32] ml-1 mb-0.5 group-hover:scale-125 transition-transform" />
-          <span className="text-xs text-[#4B5563] font-medium ml-2.5 pl-2.5 border-l border-[#E5E7EB] hidden sm:inline">
-            Host Verification
-          </span>
+        <Link href="/" className="inline-flex items-center group focus:outline-none" aria-label="Ilé Home">
+          <BrandLogo size={34} tone="dark" subtitle="Host Setup" />
         </Link>
 
         {/* Host Dashboard Navigation Action */}

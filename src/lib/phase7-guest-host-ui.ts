@@ -73,7 +73,7 @@ export const validateHostWithdrawRequest = (
     return {
       ok: false,
       code: "INVALID_AMOUNT",
-      message: "Withdrawal amount must be a positive integer (naira).",
+      message: "Enter a whole naira amount greater than zero.",
     }
   }
   if (requested > available) {

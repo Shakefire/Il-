@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -916,6 +917,32 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
   Future<void> _handlePaidCancelGuidance() async {
     final IleBooking? booking = _booking;
     if (booking == null) return;
+    Map<String, dynamic> estimate = <String, dynamic>{};
+    try {
+      estimate = await context.read<IleApi>().getRefundEstimate(
+        bookingId: booking.id,
+        accessToken: _accessToken ?? booking.accessToken,
+      );
+    } catch (_) {
+      estimate = <String, dynamic>{};
+    }
+    if (!mounted) return;
+    final String method = (estimate['refundMethod'] ?? 'C').toString();
+    final int pct = (estimate['refundPercent'] as num?)?.toInt() ?? 0;
+    final int amount =
+        (estimate['estimatedRefundableAmount'] as num?)?.toInt() ?? 0;
+    final String policy =
+        (estimate['cancellationPolicySnapshot'] ??
+                estimate['policyName'] ??
+                'listing policy')
+            .toString();
+    final String estimateBody = amount > 0
+        ? '${GuestMessages.paidCancelBody}\n\n'
+            'Policy: $policy\n'
+            'Method: REF-$method ($pct%)\n'
+            'Estimated refundable: ₦$amount\n'
+            'This is an estimate only — not a completed refund.'
+        : GuestMessages.paidCancelBody;
     final bool? ok = await showDialog<bool>(
       context: context,
       builder: (BuildContext ctx) {
@@ -926,7 +953,7 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
               fontFamily: AppTypography.displayFamily,
             ),
           ),
-          content: const Text(GuestMessages.paidCancelBody),
+          content: Text(estimateBody),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -958,9 +985,12 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
     } on ApiException catch (err) {
       if (!mounted) return;
       if (err.statusCode == 409) {
+        final String status = (err.body is Map && err.body['refund'] is Map)
+            ? (err.body['refund']['status']?.toString() ?? 'REQUESTED')
+            : 'REQUESTED';
         setState(() {
           _payMessage =
-              Phase9CancelUi.guestRefundStatusMessage('REQUESTED') ??
+              Phase9CancelUi.guestRefundStatusMessage(status) ??
               'Refund request pending admin review. Your stay stays confirmed until resolved.';
         });
         await _load(silent: true);
@@ -988,7 +1018,11 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
         backgroundColor: AppColors.background,
         appBar: AppBar(
           leading: const IleCircularBackButton(),
-          backgroundColor: AppColors.background,
+          backgroundColor: EditorialColors.background,
+          foregroundColor: EditorialColors.ink,
+          systemOverlayStyle: SystemUiOverlayStyle.dark,
+          elevation: 0,
+          scrolledUnderElevation: 0,
         ),
         body: IleErrorState(
           title: _error?.title ?? 'Couldn’t load reservation',
@@ -1004,23 +1038,30 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: EditorialColors.background,
+        foregroundColor: EditorialColors.ink,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: IleCircularBackButton(
           onPressed: () => context.go(AppRoutes.bookings),
         ),
-        title: Text('Reservation', style: AppTypography.cardTitle),
+        title: Text('Reservation', style: AppTypography.screenTitle),
         actions: [
           IconButton(
             tooltip: 'Refresh status',
             onPressed: () => _load(),
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(Icons.refresh_rounded, color: EditorialColors.ink),
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
-        child: Column(
+      body: RefreshIndicator(
+        color: EditorialColors.brand,
+        onRefresh: () => _load(),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AnimatedBuilder(
@@ -1104,16 +1145,34 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
                   );
                 },
               ),
-            if (booking.status == 'PAYMENT_PENDING')
+            if (booking.status == 'PAYMENT_PENDING') ...[
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.warningBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.warningBorder),
+                ),
+                child: Text(
+                  'Awaiting payment — dates are temporarily held for 10 minutes. This stay is not confirmed until Ilé verifies payment on the server.',
+                  style: AppTypography.caption.copyWith(
+                    color: AppColors.warningText,
+                    height: 1.35,
+                  ),
+                ),
+              ),
               ValueListenableBuilder<DateTime>(
                 valueListenable: _clockNotifier,
                 builder: (BuildContext context, DateTime _, Widget? __) {
                   return _MetaRow(
-                    label: 'Payment window',
+                    label: 'Payment window (display only)',
                     value: _formatRemaining(booking.paymentRemaining),
                   );
                 },
               ),
+            ],
             if (_payMessage != null) ...[
               const SizedBox(height: AppSpacing.md),
               Text(
@@ -1205,7 +1264,7 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
                 onPressed: _handlePaidCancelGuidance,
                 child: Text(
                   Phase9CancelUi.guestCancelCtaLabel(booking.status) ??
-                      'Request cancellation (admin refund)',
+                      'Request cancellation',
                   style: AppTypography.caption.copyWith(
                     decoration: TextDecoration.underline,
                   ),
@@ -1215,7 +1274,7 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
             if (booking.status == 'PENDING_HOST') ...[
               const SizedBox(height: 8),
               Text(
-                'We will unlock payment as soon as the host accepts.',
+                'Payment unlocks as soon as the host accepts your request.',
                 textAlign: TextAlign.center,
                 style: AppTypography.caption,
               ),
@@ -1226,6 +1285,7 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
             ],
             const SizedBox(height: AppSpacing.xxl),
           ],
+        ),
         ),
       ),
     );

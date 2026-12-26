@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ile_mobile/core/api/api_client.dart';
 import 'package:ile_mobile/core/guest_flow_errors.dart';
 import 'package:ile_mobile/core/phase11_guest_outcome.dart';
 import 'package:ile_mobile/core/pricing/guest_price_estimate.dart';
@@ -42,5 +43,32 @@ void main() {
       GuestFlowError.from('Failed to initialize payment gateway.', surface: 'payment').title,
       'Payment initialization failure',
     );
+  });
+
+  test('401 asks for sign-in while 403 explains restriction', () {
+    expect(
+      GuestFlowError.from(
+        ApiException(message: 'Unauthorized', statusCode: 401),
+      ).title,
+      'Authentication required',
+    );
+    final GuestFlowError pending = GuestFlowError.from(
+      ApiException(
+        message:
+            'Your host verification must be approved before you can publish listings.',
+        statusCode: 403,
+      ),
+    );
+    expect(pending.title, 'Verification required');
+    expect(pending.message.toLowerCase(), contains('verification'));
+    expect(pending.title, isNot('Authentication required'));
+
+    final GuestFlowError rejected = GuestFlowError.from(
+      ApiException(
+        message: 'Verification rejected — please resubmit documents.',
+        statusCode: 403,
+      ),
+    );
+    expect(rejected.title, 'Verification needs attention');
   });
 }

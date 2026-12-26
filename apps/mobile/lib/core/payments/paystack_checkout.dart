@@ -11,6 +11,7 @@ abstract final class PaystackCheckout {
     'js.paystack.co',
     'ilestays.ng',
     'www.ilestays.ng',
+    'il-production.up.railway.app',
     'localhost',
     '127.0.0.1',
   };

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../app/app_colors.dart';
 import '../../app/app_typography.dart';
 import '../../core/api/ile_api.dart';
+import '../../core/models/location_normalizer.dart';
 import '../../core/models/location_result.dart';
 
 /// Modal bottom sheet for searching and autocompleting Nigerian addresses/locations.
@@ -155,31 +156,46 @@ class _LocationAutocompleteSheetState extends State<LocationAutocompleteSheet> {
 
       if (!mounted) return;
 
-      // Reverse geocode or query with coordinates
-      final LocationResult result = LocationResult(
-        displayName: 'Current Location (${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)})',
-        name: 'Current Location',
-        city: 'Nigeria',
-        state: 'Nigeria',
-        country: 'Nigeria',
-        neighborhood: '',
-        latitude: pos.latitude,
-        longitude: pos.longitude,
-      );
+      // Reverse geocode with OpenStreetMap Nominatim via IleApi
+      LocationResult? reversed;
+      try {
+        reversed = await context.read<IleApi>().reverseGeocode(
+              latitude: pos.latitude,
+              longitude: pos.longitude,
+            );
+      } catch (_) {
+        // Silent catch to allow fallback below
+      }
 
+      final LocationResult raw = reversed ??
+          LocationResult(
+            displayName: 'Current location, Nigeria',
+            name: 'Current location',
+            city: 'Nigeria',
+            state: 'Nigeria',
+            country: 'Nigeria',
+            neighborhood: '',
+            latitude: pos.latitude,
+            longitude: pos.longitude,
+          );
+      final LocationResult result = normalizeLocationResult(raw);
+
+      if (!mounted) return;
       Navigator.of(context).pop(result);
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _isLocating = false;
-        _errorMessage = e.toString().replaceAll('Exception: ', '');
+        _errorMessage = 'We couldn\'t detect your location right now. Please search by neighbourhood or city.';
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final double bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final double safeBottom = MediaQuery.paddingOf(context).bottom;
+    final double bottomInset = keyboardInset > 0 ? keyboardInset : safeBottom;
 
     return Container(
       constraints: BoxConstraints(
@@ -207,9 +223,13 @@ class _LocationAutocompleteSheetState extends State<LocationAutocompleteSheet> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                widget.title,
-                style: AppTypography.cardTitle.copyWith(fontSize: 17),
+              Expanded(
+                child: Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.cardTitle.copyWith(fontSize: 17),
+                ),
               ),
               IconButton(
                 icon: const Icon(Icons.close_rounded, size: 20),
@@ -225,7 +245,7 @@ class _LocationAutocompleteSheetState extends State<LocationAutocompleteSheet> {
             autofocus: true,
             decoration: InputDecoration(
               hintText: 'Type street, neighborhood, or landmark…',
-              prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF073B2E)),
+              prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF0B5D45)),
               suffixIcon: _queryCtrl.text.isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.clear_rounded, size: 18),
@@ -242,7 +262,7 @@ class _LocationAutocompleteSheetState extends State<LocationAutocompleteSheet> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFF073B2E), width: 1.5),
+                borderSide: const BorderSide(color: Color(0xFF0B5D45), width: 1.5),
               ),
             ),
             onChanged: _onQueryChanged,
@@ -263,21 +283,21 @@ class _LocationAutocompleteSheetState extends State<LocationAutocompleteSheet> {
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF073B2E)),
+                            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF0B5D45)),
                           ),
                         )
                       : const Icon(
                           Icons.my_location_rounded,
                           size: 18,
-                          color: Color(0xFF073B2E),
+                          color: Color(0xFF0B5D45),
                         ),
                   const SizedBox(width: 10),
                   Text(
                     _isLocating
-                        ? 'Acquiring GPS coordinates…'
+                        ? 'Finding your location…'
                         : 'Use my current location',
                     style: AppTypography.supporting.copyWith(
-                      color: const Color(0xFF073B2E),
+                      color: const Color(0xFF0B5D45),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -297,7 +317,7 @@ class _LocationAutocompleteSheetState extends State<LocationAutocompleteSheet> {
                   height: 24,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.2,
-                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF073B2E)),
+                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF0B5D45)),
                   ),
                 ),
               ),
@@ -316,14 +336,14 @@ class _LocationAutocompleteSheetState extends State<LocationAutocompleteSheet> {
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: _suggestions.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
+                separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (BuildContext context, int index) {
                   final LocationResult loc = _suggestions[index];
                   return ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                     leading: const Icon(
                       Icons.location_on_outlined,
-                      color: Color(0xFF073B2E),
+                      color: Color(0xFF0B5D45),
                       size: 22,
                     ),
                     title: Text(
@@ -336,7 +356,9 @@ class _LocationAutocompleteSheetState extends State<LocationAutocompleteSheet> {
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.caption.copyWith(color: const Color(0xFF6E6B64)),
                     ),
-                    onTap: () => Navigator.of(context).pop(loc),
+                    onTap: () => Navigator.of(context).pop(
+                      normalizeLocationResult(loc),
+                    ),
                   );
                 },
               ),

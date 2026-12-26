@@ -194,6 +194,24 @@ export async function buildApp(): Promise<FastifyInstance> {
   await fastify.register(supportRoutes, { prefix: "/api/support" });
   await fastify.register(favouritesRoutes, { prefix: "/api/favourites" });
 
+  // ─── Global error shaping (no stack / HTML leaks to clients) ───
+  const { handleError, toClientError } = await import("./lib/errors");
+  fastify.setErrorHandler((error, _request, reply) => {
+    handleError(error, reply);
+  });
+  fastify.setNotFoundHandler((request, reply) => {
+    const mapped = toClientError(
+      { message: `No API route for ${request.method} ${request.url}`, statusCode: 404 },
+      404
+    );
+    reply.status(404).send({
+      ...mapped.body,
+      error: "We couldn't find that API endpoint.",
+      message: "We couldn't find that API endpoint.",
+      code: "NOT_FOUND",
+    });
+  });
+
   // ─── Graceful Shutdown ───
   const shutdown = async () => {
     console.log("\n🛑 [Ilé] Shutting down gracefully...");

@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -12,15 +12,17 @@ import '../../app/app_typography.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/ile_api.dart';
 import '../../core/constants/app_routes.dart';
+import '../../core/models/location_normalizer.dart';
+import '../../core/models/location_result.dart';
 import '../../core/state/session_store.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/validation/kyc_validators.dart';
 import '../../shared/widgets/ile_button.dart';
 import '../../shared/widgets/ile_card.dart';
-import '../../shared/widgets/ile_circular_back_button.dart';
 import '../../shared/widgets/ile_error_state.dart';
 import '../../shared/widgets/ile_loading_indicator.dart';
 import '../../shared/widgets/location_autocomplete_sheet.dart';
-import '../../core/models/location_result.dart';
+import 'host_chrome.dart';
 
 /// Full Web-Mobile Parity Host Onboarding & KYC Wizard.
 ///
@@ -39,7 +41,7 @@ class HostOnboardingScreen extends StatefulWidget {
 }
 
 class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
-  static const Color _brandEmerald = Color(0xFF073B2E);
+  static const Color _brandEmerald = Color(0xFF0B5D45);
 
   bool _loading = true;
   bool _saving = false;
@@ -48,6 +50,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
   int _stage = 1; // 1 to 6
   Map<String, dynamic>? _status;
   List<Map<String, dynamic>> _banks = <Map<String, dynamic>>[];
+  final Map<String, String?> _fieldErrors = <String, String?>{};
 
   // Stage 1: Partner Qualification
   String _hostType = 'individual_owner'; // 'individual_owner', 'property_manager', 'company'
@@ -90,7 +93,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
   int _bedrooms = 2;
   int _bathrooms = 2;
   int _nightlyRate = 65000;
-  String _powerType = '';
+  String _powerType = 'Solar + Inverter with Generator Backup';
   bool _commitPower = true;
   bool _commitSecurity = true;
   bool _commitInternet = true;
@@ -366,6 +369,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
           "${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}";
       setState(() {
         _dobCtrl.text = formatted;
+        _fieldErrors.remove('dob');
       });
     }
   }
@@ -379,8 +383,11 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
     if (loc == null || !mounted) return;
 
     setState(() {
-      _addressCtrl.text =
-          loc.displayName.isNotEmpty ? loc.displayName : loc.shortLabel;
+      final LocationResult cleaned = normalizeLocationResult(loc);
+      _addressCtrl.text = cleaned.displayName.isNotEmpty
+          ? cleaned.displayName
+          : cleaned.shortLabel;
+      _fieldErrors.remove('address');
       if (loc.city.isNotEmpty) {
         for (final String c in _cities) {
           if (loc.city.toLowerCase().contains(c.toLowerCase()) ||
@@ -413,8 +420,12 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
       setState(() => _bankResolveError = 'Please select your bank first.');
       return;
     }
-    if (acc.length != 10) {
-      setState(() => _bankResolveError = 'Account number must be exactly 10 digits.');
+    final String? accError = KycValidators.validateAccountNumber(acc);
+    if (accError != null) {
+      setState(() {
+        _bankResolveError = accError;
+        _fieldErrors['bankAccount'] = accError;
+      });
       return;
     }
 
@@ -422,6 +433,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
       _isResolvingAccount = true;
       _bankResolveError = null;
       _resolvedAccountName = null;
+      _fieldErrors.remove('bankAccount');
     });
 
     try {
@@ -434,17 +446,19 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
         setState(() {
           _resolvedAccountName = res['accountName'].toString();
           if (res['bankName'] != null) _bankName = res['bankName'].toString();
+          _bankResolveError = null;
+          _fieldErrors.remove('bankAccount');
         });
       } else {
         setState(() {
           _bankResolveError =
-              res['error']?.toString() ?? 'Could not resolve Nigerian bank account.';
+              res['error']?.toString() ?? 'Account name could not be verified. Please check the account number and bank.';
         });
       }
     } on ApiException catch (err) {
       setState(() => _bankResolveError = err.message);
     } catch (err) {
-      setState(() => _bankResolveError = err.toString());
+      setState(() => _bankResolveError = 'Account name could not be verified. Please check the account number and bank.');
     } finally {
       if (mounted) setState(() => _isResolvingAccount = false);
     }
@@ -462,20 +476,33 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
     try {
       switch (stage) {
         case 1:
-          if (_hostType == 'company' && _companyNameCtrl.text.trim().isEmpty) {
-            throw ApiException(message: 'Please enter company name.', statusCode: 400);
+          final String? phoneError = KycValidators.validatePhoneNumber(_phoneCtrl.text);
+          if (phoneError != null) {
+            setState(() => _fieldErrors['phone'] = phoneError);
+            throw ApiException(message: phoneError, statusCode: 400);
           }
+          if (_hostType == 'company') {
+            final String? compNameErr = KycValidators.validateCompanyName(_companyNameCtrl.text, _hostType);
+            if (compNameErr != null) {
+              setState(() => _fieldErrors['companyName'] = compNameErr);
+              throw ApiException(message: compNameErr, statusCode: 400);
+            }
+            final String? compRegErr = KycValidators.validateCompanyRegistration(_companyRegCtrl.text, _hostType);
+            if (compRegErr != null) {
+              setState(() => _fieldErrors['companyReg'] = compRegErr);
+              throw ApiException(message: compRegErr, statusCode: 400);
+            }
+          }
+          final String normalizedPhone = KycValidators.normalizePhoneNumber(_phoneCtrl.text.trim());
           await api.updateHostOnboardingAuthority(<String, dynamic>{
             'hostType': _hostType,
             if (_hostType == 'company') 'companyName': _companyNameCtrl.text.trim(),
             if (_hostType == 'company')
               'companyRegistrationNumber': _companyRegCtrl.text.trim(),
           });
-          if (_phoneCtrl.text.trim().isNotEmpty) {
-            await api.updateHostOnboardingProfile(<String, dynamic>{
-              'phone': _phoneCtrl.text.trim(),
-            });
-          }
+          await api.updateHostOnboardingProfile(<String, dynamic>{
+            'phone': normalizedPhone,
+          });
           setState(() {
             _stage = 2;
             _notice = 'Business qualification saved.';
@@ -483,16 +510,37 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
           break;
 
         case 2:
-          if (_addressCtrl.text.trim().isEmpty || _operatingCity.isEmpty) {
+          final String? fnError = KycValidators.validateName(_firstNameCtrl.text, 'First name');
+          final String? lnError = KycValidators.validateName(_lastNameCtrl.text, 'Last name');
+          final String? dobError = KycValidators.validateDateOfBirth(_dobCtrl.text);
+          final String? addrError = KycValidators.validateResidentialAddress(_addressCtrl.text);
+
+          if (fnError != null) {
+            setState(() => _fieldErrors['firstName'] = fnError);
+            throw ApiException(message: fnError, statusCode: 400);
+          }
+          if (lnError != null) {
+            setState(() => _fieldErrors['lastName'] = lnError);
+            throw ApiException(message: lnError, statusCode: 400);
+          }
+          if (dobError != null) {
+            setState(() => _fieldErrors['dob'] = dobError);
+            throw ApiException(message: dobError, statusCode: 400);
+          }
+          if (addrError != null) {
+            setState(() => _fieldErrors['address'] = addrError);
+            throw ApiException(message: addrError, statusCode: 400);
+          }
+          if (_operatingCity.isEmpty) {
             throw ApiException(
-              message: 'Please enter residential address and operating city.',
+              message: 'Please select primary operating city.',
               statusCode: 400,
             );
           }
           await api.updateHostOnboardingProfile(<String, dynamic>{
             'firstName': _firstNameCtrl.text.trim(),
             'lastName': _lastNameCtrl.text.trim(),
-            'phone': _phoneCtrl.text.trim(),
+            'phone': KycValidators.normalizePhoneNumber(_phoneCtrl.text.trim()),
             'dateOfBirth': _dobCtrl.text.trim(),
             'residentialAddress': _addressCtrl.text.trim(),
             'operatingCity': _operatingCity,
@@ -506,8 +554,15 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
           break;
 
         case 3:
-          if (_idNumberCtrl.text.trim().isEmpty) {
-            throw ApiException(message: 'Please enter your ID number.', statusCode: 400);
+          String? idError;
+          if (_idType == 'nin') {
+            idError = KycValidators.validateNin(_idNumberCtrl.text);
+          } else if (_idNumberCtrl.text.trim().length < 6) {
+            idError = 'Please enter a valid document identification number.';
+          }
+          if (idError != null) {
+            setState(() => _fieldErrors['idNumber'] = idError);
+            throw ApiException(message: idError, statusCode: 400);
           }
           if (_idFrontUrl == null) {
             throw ApiException(message: 'Please upload your ID document.', statusCode: 400);
@@ -538,9 +593,22 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
               statusCode: 400,
             );
           }
-          if (_bankCode == null || _bankAccountCtrl.text.trim().length < 10) {
+          if (_bankCode == null || _bankCode!.isEmpty) {
+            setState(() => _fieldErrors['bank'] = 'Please select a bank.');
             throw ApiException(
-              message: 'Select a Nigerian bank and enter a valid 10-digit NUBAN.',
+              message: 'Please select your Nigerian bank.',
+              statusCode: 400,
+            );
+          }
+          final String? accError = KycValidators.validateAccountNumber(_bankAccountCtrl.text);
+          if (accError != null) {
+            setState(() => _fieldErrors['bankAccount'] = accError);
+            throw ApiException(message: accError, statusCode: 400);
+          }
+          if (_resolvedAccountName == null || _resolvedAccountName!.trim().isEmpty) {
+            setState(() => _bankResolveError = 'Please verify your Nigerian bank account before proceeding.');
+            throw ApiException(
+              message: 'Please verify your Nigerian bank account before proceeding.',
               statusCode: 400,
             );
           }
@@ -551,11 +619,11 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
             'bankName': _bankName,
             'bankCode': _bankCode,
             'bankAccountNumber': _bankAccountCtrl.text.trim(),
-            'bankAccountName': _resolvedAccountName ?? '',
+            'bankAccountName': _resolvedAccountName!.trim(),
           });
           setState(() {
             _stage = 5;
-            _notice = 'Authority and bank details recorded.';
+            _notice = 'Authority and verified bank details recorded.';
           });
           break;
 
@@ -595,7 +663,30 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
           break;
 
         case 6:
-          await api.submitHostOnboarding();
+          await api.submitHostOnboarding(<String, dynamic>{
+            'hostType': _hostType,
+            'companyName': _companyNameCtrl.text.trim(),
+            'companyRegistrationNumber': _companyRegCtrl.text.trim(),
+            'firstName': _firstNameCtrl.text.trim(),
+            'lastName': _lastNameCtrl.text.trim(),
+            'phone': KycValidators.normalizePhoneNumber(_phoneCtrl.text.trim()),
+            'dateOfBirth': _dobCtrl.text.trim(),
+            'residentialAddress': _addressCtrl.text.trim(),
+            'operatingCity': _operatingCity,
+            'operatingAreas': _operatingAreasCtrl.text.trim(),
+            'bio': _bioCtrl.text.trim(),
+            'idType': _idType,
+            'idNumber': _idNumberCtrl.text.trim(),
+            'identityDocumentUrl': _idFrontUrl,
+            'idDocumentBackUrl': _idBackUrl,
+            'selfieUrl': _selfieUrl,
+            'authorityDocType': _authorityDocType,
+            'authorityDocUrl': _authorityDocUrl,
+            'bankName': _bankName,
+            'bankCode': _bankCode,
+            'bankAccountNumber': _bankAccountCtrl.text.trim(),
+            'bankAccountName': _resolvedAccountName,
+          });
           if (!mounted) return;
           final SessionStore session = context.read<SessionStore>();
           await session.restoreSession();
@@ -630,17 +721,11 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        elevation: 0,
-        leading: const IleCircularBackButton(),
-        title: Text(
-          'Host Verification',
-          style: AppTypography.sectionHeading.copyWith(
-            color: _brandEmerald,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+      appBar: const HostChromeAppBar(
+        title: 'Host Verification',
+        showBack: true,
+        showNotifications: false,
+        showProfile: false,
       ),
       body: _loading
           ? const Center(child: IleLoadingIndicator())
@@ -789,7 +874,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
                         color: isCurrent
                             ? _brandEmerald
                             : (isPast
-                                ? const Color(0xFF073B2E).withValues(alpha: 0.1)
+                                ? const Color(0xFF0B5D45).withValues(alpha: 0.1)
                                 : const Color(0xFFF3F4F6)),
                         borderRadius: BorderRadius.circular(8),
                       ),
@@ -885,18 +970,30 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
         if (_hostType == 'company') ...<Widget>[
           TextField(
             controller: _companyNameCtrl,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Company / Brand Name *',
               hintText: 'e.g. Apex Luxury Suites Ltd',
+              errorText: _fieldErrors['companyName'],
             ),
+            onChanged: (_) {
+              if (_fieldErrors['companyName'] != null) {
+                setState(() => _fieldErrors.remove('companyName'));
+              }
+            },
           ),
           const SizedBox(height: AppSpacing.md),
           TextField(
             controller: _companyRegCtrl,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'CAC Registration Number (RC / BN)',
               hintText: 'e.g. RC 1234567',
+              errorText: _fieldErrors['companyReg'],
             ),
+            onChanged: (_) {
+              if (_fieldErrors['companyReg'] != null) {
+                setState(() => _fieldErrors.remove('companyReg'));
+              }
+            },
           ),
           const SizedBox(height: AppSpacing.md),
         ],
@@ -904,11 +1001,17 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
         TextField(
           controller: _phoneCtrl,
           keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: 'Operating Nigerian Phone Number *',
             hintText: '+234 801 234 5678',
-            prefixIcon: Icon(Icons.phone_outlined),
+            prefixIcon: const Icon(Icons.phone_outlined),
+            errorText: _fieldErrors['phone'],
           ),
+          onChanged: (_) {
+            if (_fieldErrors['phone'] != null) {
+              setState(() => _fieldErrors.remove('phone'));
+            }
+          },
         ),
         const SizedBox(height: AppSpacing.xl),
 
@@ -937,7 +1040,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
       child: Container(
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF073B2E).withValues(alpha: 0.05) : Colors.white,
+          color: selected ? const Color(0xFF0B5D45).withValues(alpha: 0.05) : Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: selected ? _brandEmerald : AppColors.border,
@@ -1011,14 +1114,30 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
             Expanded(
               child: TextField(
                 controller: _firstNameCtrl,
-                decoration: const InputDecoration(labelText: 'First Name *'),
+                decoration: InputDecoration(
+                  labelText: 'First Name *',
+                  errorText: _fieldErrors['firstName'],
+                ),
+                onChanged: (_) {
+                  if (_fieldErrors['firstName'] != null) {
+                    setState(() => _fieldErrors.remove('firstName'));
+                  }
+                },
               ),
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: TextField(
                 controller: _lastNameCtrl,
-                decoration: const InputDecoration(labelText: 'Last Name *'),
+                decoration: InputDecoration(
+                  labelText: 'Last Name *',
+                  errorText: _fieldErrors['lastName'],
+                ),
+                onChanged: (_) {
+                  if (_fieldErrors['lastName'] != null) {
+                    setState(() => _fieldErrors.remove('lastName'));
+                  }
+                },
               ),
             ),
           ],
@@ -1032,10 +1151,11 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
           child: IgnorePointer(
             child: TextField(
               controller: _dobCtrl,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Date of Birth (YYYY-MM-DD) *',
                 hintText: 'Select from calendar',
-                suffixIcon: Icon(Icons.calendar_today_outlined, color: _brandEmerald),
+                errorText: _fieldErrors['dob'],
+                suffixIcon: const Icon(Icons.calendar_today_outlined, color: _brandEmerald),
               ),
             ),
           ),
@@ -1047,12 +1167,18 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
           decoration: InputDecoration(
             labelText: 'Residential / Office Address *',
             hintText: 'Street address, building, suite',
+            errorText: _fieldErrors['address'],
             suffixIcon: IconButton(
               icon: const Icon(Icons.location_searching, color: _brandEmerald),
               tooltip: 'Search address or detect GPS location',
               onPressed: _openLocationSearch,
             ),
           ),
+          onChanged: (_) {
+            if (_fieldErrors['address'] != null) {
+              setState(() => _fieldErrors.remove('address'));
+            }
+          },
         ),
         const SizedBox(height: AppSpacing.md),
 
@@ -1144,16 +1270,38 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
             DropdownMenuItem(value: 'passport', child: Text('International Passport')),
             DropdownMenuItem(value: 'voters_card', child: Text("Voter's Card (INEC PVC)")),
           ],
-          onChanged: (String? val) => setState(() => _idType = val ?? 'nin'),
+          onChanged: (String? val) {
+            setState(() {
+              _idType = val ?? 'nin';
+              _fieldErrors.remove('idNumber');
+            });
+          },
         ),
         const SizedBox(height: AppSpacing.md),
 
         TextField(
           controller: _idNumberCtrl,
-          decoration: const InputDecoration(
-            labelText: 'ID / NIN Number *',
-            hintText: 'Enter registration number exactly as on card',
+          keyboardType: _idType == 'nin' ? TextInputType.number : TextInputType.text,
+          inputFormatters: _idType == 'nin'
+              ? <TextInputFormatter>[
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(11),
+                ]
+              : null,
+          decoration: InputDecoration(
+            labelText: _idType == 'nin'
+                ? 'National Identification Number (NIN) *'
+                : 'ID Number *',
+            hintText: _idType == 'nin'
+                ? 'Enter 11-digit NIN'
+                : 'Enter registration number exactly as on card',
+            errorText: _fieldErrors['idNumber'],
           ),
+          onChanged: (_) {
+            if (_fieldErrors['idNumber'] != null) {
+              setState(() => _fieldErrors.remove('idNumber'));
+            }
+          },
         ),
         const SizedBox(height: AppSpacing.lg),
 
@@ -1354,9 +1502,14 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
         const SizedBox(height: AppSpacing.md),
 
         DropdownButtonFormField<String>(
-          initialValue: _bankCode,
+          value: _banks.any((Map<String, dynamic> b) => b['code']?.toString() == _bankCode)
+              ? _bankCode
+              : null,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Select Bank *'),
+          decoration: InputDecoration(
+            labelText: 'Select Bank *',
+            errorText: _fieldErrors['bank'],
+          ),
           items: _banks.map((Map<String, dynamic> b) {
             return DropdownMenuItem<String>(
               value: b['code']?.toString(),
@@ -1376,6 +1529,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
               _bankName = name;
               _resolvedAccountName = null;
               _bankResolveError = null;
+              _fieldErrors.remove('bank');
             });
           },
         ),
@@ -1384,11 +1538,16 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
         TextField(
           controller: _bankAccountCtrl,
           keyboardType: TextInputType.number,
+          inputFormatters: <TextInputFormatter>[
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(10),
+          ],
           maxLength: 10,
           decoration: InputDecoration(
             labelText: '10-Digit NUBAN Account Number *',
             hintText: '0123456789',
             counterText: '',
+            errorText: _fieldErrors['bankAccount'],
             suffixIcon: IconButton(
               icon: _isResolvingAccount
                   ? const SizedBox(
@@ -1402,8 +1561,11 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
             ),
           ),
           onChanged: (_) {
-            if (_resolvedAccountName != null) {
-              setState(() => _resolvedAccountName = null);
+            if (_resolvedAccountName != null || _fieldErrors['bankAccount'] != null) {
+              setState(() {
+                _resolvedAccountName = null;
+                _fieldErrors.remove('bankAccount');
+              });
             }
           },
         ),
@@ -1571,16 +1733,24 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
         const SizedBox(height: AppSpacing.md),
 
         DropdownButtonFormField<String>(
-          initialValue: _powerType,
+          isExpanded: true,
+          initialValue: const <String>[
+            'Solar + Inverter with Generator Backup',
+            '24/7 Dedicated Estate Transformer + Gen',
+            'Dual High-Capacity Generators',
+            'Inverter + Central Grid',
+          ].contains(_powerType)
+              ? _powerType
+              : 'Solar + Inverter with Generator Backup',
           decoration: const InputDecoration(labelText: 'Power Setup *'),
           items: const <String>[
             'Solar + Inverter with Generator Backup',
             '24/7 Dedicated Estate Transformer + Gen',
             'Dual High-Capacity Generators',
             'Inverter + Central Grid',
-          ].map((String p) => DropdownMenuItem<String>(value: p, child: Text(p))).toList(),
+          ].map((String p) => DropdownMenuItem<String>(value: p, child: Text(p, overflow: TextOverflow.ellipsis))).toList(),
           onChanged: (String? val) =>
-              setState(() => _powerType = val ?? ''),
+              setState(() => _powerType = val ?? 'Solar + Inverter with Generator Backup'),
         ),
         const SizedBox(height: AppSpacing.lg),
 
@@ -1820,13 +1990,19 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.xl),
+              IleButton(
+                label: 'Explore Marketplace',
+                onPressed: () => context.push(AppRoutes.home),
+                isExpanded: true,
+              ),
+              const SizedBox(height: AppSpacing.sm),
               OutlinedButton(
                 onPressed: () => context.go(AppRoutes.hostDashboard),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                child: const Text('Return to Host Home'),
+                child: const Text('Return to Host Dashboard'),
               ),
             ],
           ),
@@ -1909,8 +2085,10 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
   Widget _buildSummaryRow(String label, String value, {bool isBadge = false}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+        const SizedBox(width: 12),
         if (isBadge)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -1928,9 +2106,14 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
             ),
           )
         else
-          Text(
-            value,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
           ),
       ],
     );

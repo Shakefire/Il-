@@ -39,6 +39,7 @@ class IleInput extends StatefulWidget {
     this.autocorrect = true,
     this.enableSuggestions = true,
     this.compact = false,
+    this.autofillHints,
   });
 
   final String? label;
@@ -66,6 +67,7 @@ class IleInput extends StatefulWidget {
   final bool autocorrect;
   final bool enableSuggestions;
   final bool compact;
+  final Iterable<String>? autofillHints;
 
   @override
   State<IleInput> createState() => _IleInputState();
@@ -198,12 +200,10 @@ class _IleInputState extends State<IleInput> {
         width: 1,
       ),
     );
-    final InputBorder restingBorder = widget.compact
-        ? (hasError ? errorBorder : enabledBorder)
-        : enabledBorder;
+    final InputBorder restingBorder = hasError ? errorBorder : enabledBorder;
 
-    return SizedBox(
-      height: _fieldHeight,
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: _fieldHeight),
       child: TextField(
         controller: widget.controller,
         focusNode: _focusNode,
@@ -218,6 +218,7 @@ class _IleInputState extends State<IleInput> {
         keyboardType: widget.keyboardType ?? _defaultKeyboardType(),
         textInputAction: widget.textInputAction,
         inputFormatters: widget.inputFormatters,
+        autofillHints: widget.autofillHints,
         style: _inputStyle.copyWith(
           color: hasError ? AppColors.inputErrorText : AuthColors.inputText,
         ),
@@ -283,8 +284,13 @@ class _IleInputState extends State<IleInput> {
   }
 
   Widget _buildDropdown(bool hasError) {
-    return SizedBox(
-      height: _fieldHeight,
+    final BorderSide dropdownBorderSide = hasError
+        ? const BorderSide(color: AppColors.inputErrorBorder, width: 1.2)
+        : (widget.compact
+            ? const BorderSide(color: AuthColors.borderLight, width: 0.85)
+            : const BorderSide(color: AppColors.inputBorder));
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: _fieldHeight),
       child: InputDecorator(
         decoration: InputDecoration(
           hintText: widget.hintText,
@@ -299,15 +305,11 @@ class _IleInputState extends State<IleInput> {
               (widget.compact ? AuthColors.inputFill : AppColors.surface),
           border: OutlineInputBorder(
             borderRadius: _radius,
-            borderSide: widget.compact
-                ? BorderSide.none
-                : const BorderSide(color: AppColors.inputBorder),
+            borderSide: dropdownBorderSide,
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: _radius,
-            borderSide: widget.compact
-                ? BorderSide.none
-                : const BorderSide(color: AppColors.inputBorder),
+            borderSide: dropdownBorderSide,
           ),
         ),
         isEmpty: widget.dropdownValue == null,

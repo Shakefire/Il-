@@ -148,14 +148,19 @@ function TripsPageContent() {
   const loadBookings = useCallback(async () => {
     try {
       const res = await api.getUserBookings();
-      if (res && Array.isArray(res.bookings)) {
+      const rows: BookingItem[] | null = Array.isArray(res?.data)
+        ? res.data
+        : Array.isArray(res?.bookings)
+          ? res.bookings
+          : null;
+      if (rows) {
         setBookings((prev) => {
           const map = new Map<string, BookingItem>();
           prev.forEach((b: BookingItem) => map.set(b.id, b));
-          res.bookings.forEach((b: BookingItem) => map.set(b.id, b));
+          rows.forEach((b: BookingItem) => map.set(b.id, b));
           return Array.from(map.values());
         });
-        return res.bookings;
+        return rows;
       }
     } catch (err) {
       console.warn("Notice: user bookings sync:", err);
@@ -280,7 +285,10 @@ function TripsPageContent() {
   useEffect(() => {
     const paymentStatus = searchParams.get("payment");
 
-    if (paymentRef && (paymentStatus === "success" || searchParams.has("trxref"))) {
+    if (
+      paymentRef &&
+      (paymentStatus === "success" || paymentStatus === "mock" || searchParams.has("trxref"))
+    ) {
       verifyAndRefresh(paymentRef);
     }
   }, [searchParams, paymentRef, verifyAndRefresh]);
@@ -406,17 +414,29 @@ function TripsPageContent() {
     }
   };
 
-  /** Paid cancel: opens REQUESTED refund for admin — guest never calls Paystack. */
+  /** Paid cancel: fetches authoritative refund estimate then opens REQUESTED refund for admin — guest never calls Paystack. */
   const handleRequestPaidRefund = async (booking: BookingItem) => {
     if (booking.status !== "CONFIRMED" && booking.status !== "COMPLETED") return;
+    setTripActionError(null);
+    let estimateSummary = "";
+    try {
+      const estRes = await api.getGuestRefundEstimate(booking.id, booking.accessToken);
+      const est = estRes?.estimate;
+      if (est) {
+        const amt = Number(est.estimatedRefundableAmount ?? est.refundableAmount ?? 0);
+        const policy = est.policyWindowLabel || est.policyName || "Standard policy";
+        estimateSummary = `\n\nEstimated refundable amount: ₦${amt.toLocaleString()} (${policy}).`;
+      }
+    } catch {
+      // Fallback to standard confirmation copy if estimate is unavailable
+    }
     if (
       !confirm(
-        "Request cancellation for this paid stay? Ilé admin reviews refunds — you will not trigger a Paystack refund yourself. Your stay stays confirmed until admin resolves it."
+        `Request cancellation for this paid stay?${estimateSummary}\n\nIlé admin reviews refunds — you will not trigger a Paystack refund yourself. Your stay stays confirmed until admin resolves it.`
       )
     ) {
       return;
     }
-    setTripActionError(null);
     setActionBusyId(booking.id);
     try {
       await api.cancelBooking(
@@ -502,8 +522,8 @@ function TripsPageContent() {
 
   if (isLoading || (loadingBookings && isAuthenticated)) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center bg-[#FAFAF8]">
-        <div className="w-8 h-8 rounded-full border-2 border-[#0B5D45] border-t-transparent animate-spin" />
+      <div className="min-h-[70vh] flex items-center justify-center ile-section-atmosphere">
+        <div className="w-8 h-8 rounded-lg border-2 border-emerald border-t-transparent animate-spin" />
       </div>
     );
   }
@@ -638,18 +658,19 @@ function TripsPageContent() {
         )}
 
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E7E5E0] pb-6">
-          <div>
-            <h1 className="text-3xl font-bold font-display text-[#171717]">My Trips</h1>
-            <p className="text-sm text-[#6B6B67] mt-1">
-              Manage your reservations, view check-in passes, and travel history. Refunds for paid stays are handled by Ilé admin only.
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-border pb-6">
+          <div className="space-y-1.5">
+            <p className="text-xs uppercase tracking-wider text-primary-muted font-semibold">Guest</p>
+            <h1 className="text-3xl font-display text-primary font-normal tracking-tight">My trips</h1>
+            <p className="text-sm text-primary-secondary mt-1 max-w-xl">
+              Track booking status, open arrival details when confirmed, and review your stay history.
             </p>
           </div>
           <Link
             href="/search"
-            className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-[#0B5D45] text-white hover:bg-[#084936] text-sm font-semibold transition-colors shadow-sm self-start sm:self-auto"
+            className="ile-btn-primary self-start sm:self-auto"
           >
-            Explore new stays
+            Explore stays
           </Link>
         </div>
 
@@ -1083,8 +1104,8 @@ export default function TripsPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-[70vh] flex items-center justify-center bg-[#FAFAF8]">
-          <div className="w-8 h-8 rounded-full border-2 border-[#0B5D45] border-t-transparent animate-spin" />
+        <div className="min-h-[70vh] flex items-center justify-center ile-section-atmosphere">
+          <div className="w-8 h-8 rounded-lg border-2 border-emerald border-t-transparent animate-spin" />
         </div>
       }
     >

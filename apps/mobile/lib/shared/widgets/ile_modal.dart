@@ -66,6 +66,7 @@ abstract final class IleModal {
   }) {
     return showModalBottomSheet<T>(
       context: context,
+      isScrollControlled: true,
       isDismissible: isDismissible,
       enableDrag: enableDrag,
       backgroundColor: AppColors.surface,

@@ -12,7 +12,21 @@ export type ChannelRoutingRule = {
   sms: boolean | "CONDITIONAL" | "OPTIONAL"
   mobilePush: boolean | "OPTIONAL"
   webPush: boolean | "OPTIONAL"
-  category: "security" | "booking" | "payment" | "payout" | "kyc" | "listing" | "review" | "product"
+  category:
+    | "security"
+    | "booking"
+    | "payment"
+    | "payout"
+    | "kyc"
+    | "listing"
+    | "review"
+    | "product"
+    | "reminder"
+    | "message"
+    | "marketing"
+    | "recommendation"
+    | "announcement"
+    | "support"
   urgency: "CRITICAL" | "HIGH" | "NORMAL" | "LOW"
 }
 
@@ -34,12 +48,15 @@ export const NOTIFICATION_EVENT = {
   GUEST_PAYMENT_WINDOW_EXPIRED: "GUEST_PAYMENT_WINDOW_EXPIRED",
   GUEST_CANCELLED_BEFORE_PAYMENT: "GUEST_CANCELLED_BEFORE_PAYMENT",
   GUEST_CANCELLED_CONFIRMED: "GUEST_CANCELLED_CONFIRMED",
+  HOST_CANCELLED_CONFIRMED: "HOST_CANCELLED_CONFIRMED",
+  HOST_REQUEST_EXPIRED: "HOST_REQUEST_EXPIRED",
 
   // Payment & Arrival
   GUEST_PAYMENT_CONFIRMED: "GUEST_PAYMENT_CONFIRMED",
   GUEST_ARRIVAL_GUIDE: "GUEST_ARRIVAL_GUIDE",
   HOST_BOOKING_CONFIRMED: "HOST_BOOKING_CONFIRMED",
   GUEST_PAYMENT_FAILED: "GUEST_PAYMENT_FAILED",
+  GUEST_PAYMENT_PROCESSING: "GUEST_PAYMENT_PROCESSING",
   GUEST_LATE_PAYMENT_RESOLUTION: "GUEST_LATE_PAYMENT_RESOLUTION",
   ADMIN_LATE_PAYMENT_RECON: "ADMIN_LATE_PAYMENT_RECON",
 
@@ -48,14 +65,43 @@ export const NOTIFICATION_EVENT = {
   HOST_KYC_APPROVED: "HOST_KYC_APPROVED",
   HOST_KYC_REJECTED: "HOST_KYC_REJECTED",
   LISTING_PUBLISHED: "LISTING_PUBLISHED",
+  LISTING_APPROVED: "LISTING_APPROVED",
   LISTING_SUSPENDED: "LISTING_SUSPENDED",
+  LISTING_NEEDS_ATTENTION: "LISTING_NEEDS_ATTENTION",
 
   // Social & Reviews
   HOST_NEW_REVIEW: "HOST_NEW_REVIEW",
 
   // Finance & Payouts
+  BOOKING_REFUND_PROCESSING: "BOOKING_REFUND_PROCESSING",
   BOOKING_REFUND_PROCESSED: "BOOKING_REFUND_PROCESSED",
+  BOOKING_REFUND_FAILED: "BOOKING_REFUND_FAILED",
+  ADMIN_REFUND_FAILED: "ADMIN_REFUND_FAILED",
   HOST_PAYOUT_DISBURSED: "HOST_PAYOUT_DISBURSED",
+  HOST_PAYOUT_DELAYED: "HOST_PAYOUT_DELAYED",
+  ACCOUNT_DETAILS_UPDATED: "ACCOUNT_DETAILS_UPDATED",
+  SUPPORT_CASE_OPENED: "SUPPORT_CASE_OPENED",
+  SUPPORT_CASE_ADMIN_ALERT: "SUPPORT_CASE_ADMIN_ALERT",
+  SUPPORT_CASE_REPLY: "SUPPORT_CASE_REPLY",
+  SUPPORT_CASE_RESOLVED: "SUPPORT_CASE_RESOLVED",
+
+  // Reminders
+  CHECK_IN_REMINDER: "CHECK_IN_REMINDER",
+  CHECK_OUT_REMINDER: "CHECK_OUT_REMINDER",
+  HOST_PENDING_REQUEST_REMINDER: "HOST_PENDING_REQUEST_REMINDER",
+  PAYMENT_DEADLINE_REMINDER: "PAYMENT_DEADLINE_REMINDER",
+  KYC_INCOMPLETE_REMINDER: "KYC_INCOMPLETE_REMINDER",
+  LISTING_INCOMPLETE_REMINDER: "LISTING_INCOMPLETE_REMINDER",
+  HOST_ARRIVAL_REMINDER: "HOST_ARRIVAL_REMINDER",
+
+  // Messaging / Support
+  SUPPORT_MESSAGE_RECEIVED: "SUPPORT_MESSAGE_RECEIVED",
+  SUPPORT_CASE_UPDATED: "SUPPORT_CASE_UPDATED",
+
+  // Promotions / Platform
+  PLATFORM_ANNOUNCEMENT: "PLATFORM_ANNOUNCEMENT",
+  MARKETING_CAMPAIGN: "MARKETING_CAMPAIGN",
+  PROPERTY_RECOMMENDATION: "PROPERTY_RECOMMENDATION",
 } as const
 
 export type NotificationEventType =
@@ -122,7 +168,7 @@ export const ROUTING_MATRIX: Record<string, ChannelRoutingRule> = {
   [NOTIFICATION_EVENT.GUEST_REQUEST_SUBMITTED]: {
     inbox: true,
     email: true,
-    sms: "OPTIONAL",
+    sms: false, // Guest just submitted in-app; avoid unnecessary SMS
     mobilePush: true,
     webPush: true,
     category: "booking",
@@ -140,7 +186,7 @@ export const ROUTING_MATRIX: Record<string, ChannelRoutingRule> = {
   [NOTIFICATION_EVENT.GUEST_HOST_DECLINED]: {
     inbox: true,
     email: true,
-    sms: true,
+    sms: false, // Email + push + inbox sufficient; no SMS noise
     mobilePush: true,
     webPush: true,
     category: "booking",
@@ -158,7 +204,7 @@ export const ROUTING_MATRIX: Record<string, ChannelRoutingRule> = {
   [NOTIFICATION_EVENT.GUEST_HOST_WINDOW_EXPIRED]: {
     inbox: true,
     email: true,
-    sms: true,
+    sms: false, // Email + push + inbox sufficient
     mobilePush: true,
     webPush: true,
     category: "booking",
@@ -167,7 +213,7 @@ export const ROUTING_MATRIX: Record<string, ChannelRoutingRule> = {
   [NOTIFICATION_EVENT.GUEST_PAYMENT_WINDOW_EXPIRED]: {
     inbox: true,
     email: true,
-    sms: true,
+    sms: true, // Essential: prevent accidental double-payment after expiry
     mobilePush: true,
     webPush: true,
     category: "booking",
@@ -184,8 +230,8 @@ export const ROUTING_MATRIX: Record<string, ChannelRoutingRule> = {
   },
   [NOTIFICATION_EVENT.GUEST_ARRIVAL_GUIDE]: {
     inbox: true,
-    email: true,
-    sms: true,
+    email: "OPTIONAL",
+    sms: false, // Arrival details live in-app; no SMS needed
     mobilePush: true,
     webPush: true,
     category: "booking",
@@ -203,7 +249,7 @@ export const ROUTING_MATRIX: Record<string, ChannelRoutingRule> = {
   [NOTIFICATION_EVENT.GUEST_PAYMENT_FAILED]: {
     inbox: true,
     email: true,
-    sms: "OPTIONAL",
+    sms: true, // Essential: prevent accidental duplicate charge
     mobilePush: true,
     webPush: true,
     category: "payment",
@@ -212,34 +258,61 @@ export const ROUTING_MATRIX: Record<string, ChannelRoutingRule> = {
   [NOTIFICATION_EVENT.GUEST_CANCELLED_BEFORE_PAYMENT]: {
     inbox: true,
     email: true,
-    sms: true,
+    sms: false, // Guest initiated cancel in-app; no SMS needed
     mobilePush: true,
     webPush: true,
     category: "booking",
-    urgency: "HIGH",
+    urgency: "NORMAL",
   },
   [NOTIFICATION_EVENT.GUEST_CANCELLED_CONFIRMED]: {
     inbox: true,
     email: true,
-    sms: true,
+    sms: "CONDITIONAL",
     mobilePush: true,
     webPush: true,
     category: "booking",
     urgency: "HIGH",
   },
+  [NOTIFICATION_EVENT.HOST_CANCELLED_CONFIRMED]: {
+    inbox: true,
+    email: true,
+    sms: "CONDITIONAL",
+    mobilePush: true,
+    webPush: true,
+    category: "booking",
+    urgency: "HIGH",
+  },
+  [NOTIFICATION_EVENT.HOST_REQUEST_EXPIRED]: {
+    inbox: true,
+    email: true,
+    sms: false, // Informational; avoid SMS noise
+    mobilePush: true,
+    webPush: true,
+    category: "booking",
+    urgency: "NORMAL",
+  },
+  [NOTIFICATION_EVENT.GUEST_PAYMENT_PROCESSING]: {
+    inbox: true,
+    email: false,
+    sms: false,
+    mobilePush: false, // In-app status only; avoid push interruption for transient state
+    webPush: false,
+    category: "payment",
+    urgency: "LOW",
+  },
   [NOTIFICATION_EVENT.HOST_KYC_SUBMITTED]: {
     inbox: true,
     email: true,
-    sms: "OPTIONAL",
-    mobilePush: true,
-    webPush: true,
+    sms: false,
+    mobilePush: false, // Host just submitted; inbox + email receipt is enough
+    webPush: false,
     category: "kyc",
     urgency: "NORMAL",
   },
   [NOTIFICATION_EVENT.HOST_KYC_APPROVED]: {
     inbox: true,
     email: true,
-    sms: "OPTIONAL",
+    sms: false,
     mobilePush: true,
     webPush: true,
     category: "kyc",
@@ -248,7 +321,7 @@ export const ROUTING_MATRIX: Record<string, ChannelRoutingRule> = {
   [NOTIFICATION_EVENT.HOST_KYC_REJECTED]: {
     inbox: true,
     email: true,
-    sms: "OPTIONAL",
+    sms: false,
     mobilePush: true,
     webPush: true,
     category: "kyc",
@@ -257,7 +330,16 @@ export const ROUTING_MATRIX: Record<string, ChannelRoutingRule> = {
   [NOTIFICATION_EVENT.LISTING_PUBLISHED]: {
     inbox: true,
     email: true,
-    sms: "OPTIONAL",
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "listing",
+    urgency: "NORMAL",
+  },
+  [NOTIFICATION_EVENT.LISTING_APPROVED]: {
+    inbox: true,
+    email: true,
+    sms: false,
     mobilePush: true,
     webPush: true,
     category: "listing",
@@ -266,7 +348,16 @@ export const ROUTING_MATRIX: Record<string, ChannelRoutingRule> = {
   [NOTIFICATION_EVENT.LISTING_SUSPENDED]: {
     inbox: true,
     email: true,
-    sms: "OPTIONAL",
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "listing",
+    urgency: "HIGH",
+  },
+  [NOTIFICATION_EVENT.LISTING_NEEDS_ATTENTION]: {
+    inbox: true,
+    email: true,
+    sms: false,
     mobilePush: true,
     webPush: true,
     category: "listing",
@@ -281,23 +372,104 @@ export const ROUTING_MATRIX: Record<string, ChannelRoutingRule> = {
     category: "review",
     urgency: "NORMAL",
   },
+  [NOTIFICATION_EVENT.BOOKING_REFUND_PROCESSING]: {
+    inbox: true,
+    email: true,
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "payment",
+    urgency: "HIGH",
+  },
   [NOTIFICATION_EVENT.BOOKING_REFUND_PROCESSED]: {
     inbox: true,
     email: true,
-    sms: "OPTIONAL",
+    sms: false, // Email + push + inbox sufficient
     mobilePush: true,
     webPush: true,
+    category: "payment",
+    urgency: "HIGH",
+  },
+  [NOTIFICATION_EVENT.BOOKING_REFUND_FAILED]: {
+    inbox: true,
+    email: true,
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "payment",
+    urgency: "HIGH",
+  },
+  [NOTIFICATION_EVENT.ADMIN_REFUND_FAILED]: {
+    inbox: true,
+    email: true,
+    sms: false,
+    mobilePush: false,
+    webPush: false,
     category: "payment",
     urgency: "HIGH",
   },
   [NOTIFICATION_EVENT.HOST_PAYOUT_DISBURSED]: {
     inbox: true,
     email: true,
-    sms: true, // Financial notification
+    sms: "OPTIONAL", // Email + push + inbox primary; SMS optional if phone supplied
     mobilePush: true,
     webPush: true,
     category: "payout",
     urgency: "HIGH",
+  },
+  [NOTIFICATION_EVENT.HOST_PAYOUT_DELAYED]: {
+    inbox: true,
+    email: true,
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "payout",
+    urgency: "HIGH",
+  },
+  [NOTIFICATION_EVENT.ACCOUNT_DETAILS_UPDATED]: {
+    inbox: true,
+    email: true,
+    sms: false,
+    mobilePush: false, // Inbox + email audit record without push noise
+    webPush: false,
+    category: "security",
+    urgency: "CRITICAL",
+  },
+  [NOTIFICATION_EVENT.SUPPORT_CASE_OPENED]: {
+    inbox: true,
+    email: "OPTIONAL",
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "support",
+    urgency: "NORMAL",
+  },
+  [NOTIFICATION_EVENT.SUPPORT_CASE_ADMIN_ALERT]: {
+    inbox: true,
+    email: "OPTIONAL",
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "support",
+    urgency: "HIGH",
+  },
+  [NOTIFICATION_EVENT.SUPPORT_CASE_REPLY]: {
+    inbox: true,
+    email: "OPTIONAL",
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "support",
+    urgency: "NORMAL",
+  },
+  [NOTIFICATION_EVENT.SUPPORT_CASE_RESOLVED]: {
+    inbox: true,
+    email: "OPTIONAL",
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "support",
+    urgency: "NORMAL",
   },
   [NOTIFICATION_EVENT.ADMIN_LATE_PAYMENT_RECON]: {
     inbox: true,
@@ -311,11 +483,119 @@ export const ROUTING_MATRIX: Record<string, ChannelRoutingRule> = {
   [NOTIFICATION_EVENT.GUEST_LATE_PAYMENT_RESOLUTION]: {
     inbox: true,
     email: true,
-    sms: true,
+    sms: "CONDITIONAL",
     mobilePush: true,
     webPush: true,
     category: "payment",
     urgency: "HIGH",
+  },
+  [NOTIFICATION_EVENT.CHECK_IN_REMINDER]: {
+    inbox: true,
+    email: "OPTIONAL",
+    sms: false, // Push + inbox sufficient
+    mobilePush: true,
+    webPush: true,
+    category: "reminder",
+    urgency: "HIGH",
+  },
+  [NOTIFICATION_EVENT.CHECK_OUT_REMINDER]: {
+    inbox: true,
+    email: "OPTIONAL",
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "reminder",
+    urgency: "NORMAL",
+  },
+  [NOTIFICATION_EVENT.HOST_PENDING_REQUEST_REMINDER]: {
+    inbox: true,
+    email: false, // Host already received email + SMS on HOST_REQUEST_RECEIVED
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "reminder",
+    urgency: "CRITICAL",
+  },
+  [NOTIFICATION_EVENT.PAYMENT_DEADLINE_REMINDER]: {
+    inbox: true,
+    email: false, // Guest already received email + SMS on GUEST_HOST_ACCEPTED
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "reminder",
+    urgency: "CRITICAL",
+  },
+  [NOTIFICATION_EVENT.KYC_INCOMPLETE_REMINDER]: {
+    inbox: true,
+    email: false, // Quiet weekly nudge via inbox + push only
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "kyc",
+    urgency: "NORMAL",
+  },
+  [NOTIFICATION_EVENT.LISTING_INCOMPLETE_REMINDER]: {
+    inbox: true,
+    email: false, // Quiet weekly nudge via inbox + push only
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "listing",
+    urgency: "LOW",
+  },
+  [NOTIFICATION_EVENT.HOST_ARRIVAL_REMINDER]: {
+    inbox: true,
+    email: true,
+    sms: false, // Email + push + inbox sufficient
+    mobilePush: true,
+    webPush: true,
+    category: "reminder",
+    urgency: "HIGH",
+  },
+  [NOTIFICATION_EVENT.SUPPORT_MESSAGE_RECEIVED]: {
+    inbox: true,
+    email: "OPTIONAL",
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "message",
+    urgency: "NORMAL",
+  },
+  [NOTIFICATION_EVENT.SUPPORT_CASE_UPDATED]: {
+    inbox: true,
+    email: "OPTIONAL",
+    sms: false,
+    mobilePush: true,
+    webPush: true,
+    category: "support",
+    urgency: "NORMAL",
+  },
+  [NOTIFICATION_EVENT.PLATFORM_ANNOUNCEMENT]: {
+    inbox: true,
+    email: "OPTIONAL",
+    sms: false,
+    mobilePush: "OPTIONAL",
+    webPush: "OPTIONAL",
+    category: "announcement",
+    urgency: "NORMAL",
+  },
+  [NOTIFICATION_EVENT.MARKETING_CAMPAIGN]: {
+    inbox: true,
+    email: "OPTIONAL",
+    sms: false,
+    mobilePush: "OPTIONAL",
+    webPush: "OPTIONAL",
+    category: "marketing",
+    urgency: "LOW",
+  },
+  [NOTIFICATION_EVENT.PROPERTY_RECOMMENDATION]: {
+    inbox: true,
+    email: false,
+    sms: false,
+    mobilePush: "OPTIONAL",
+    webPush: "OPTIONAL",
+    category: "recommendation",
+    urgency: "LOW",
   },
 }
 

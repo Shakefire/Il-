@@ -1,0 +1,13 @@
+{
+  "httpStatus": 200,
+  "json": {
+    "status": true,
+    "message": "Balances retrieved",
+    "data": [
+      {
+        "currency": "NGN",
+        "balance": 40568732
+      }
+    ]
+  }
+}

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/constants/app_routes.dart';
+import '../core/services/notification_router.dart';
 import '../core/state/session_store.dart';
 import '../features/auth/app_splash_screen.dart';
 import '../features/auth/forgot_password_screen.dart';
@@ -15,6 +16,7 @@ import '../features/bookings/reservation_status_screen.dart';
 import '../features/design_system/design_system_preview_screen.dart';
 import '../features/explore/explore_screen.dart';
 import '../features/host/host_bank_screen.dart';
+import '../features/host/host_earnings_history_screen.dart';
 import '../features/host/host_notifications_screen.dart';
 import '../features/host/host_onboarding_screen.dart';
 import '../features/host/host_profile_screen.dart';
@@ -22,10 +24,13 @@ import '../features/host/host_property_editor_screen.dart';
 import '../features/host/host_reservation_detail_screen.dart';
 import '../features/host/host_shell_screen.dart';
 import '../features/host/host_wallet_screen.dart';
-import '../features/inbox/inbox_screen.dart';
+import '../features/host/host_withdraw_confirm_screen.dart';
+import '../features/host/host_withdraw_screen.dart';
+import '../features/host/host_withdraw_status_screen.dart';
 import '../features/profile/edit_profile_screen.dart';
 import '../features/profile/help_screen.dart';
 import '../features/profile/legal_screen.dart';
+import '../features/profile/notification_preferences_screen.dart';
 import '../features/profile/notifications_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/property/property_detail_screen.dart';
@@ -60,6 +65,14 @@ GoRouter createAppRouter({SessionStore? sessionStore}) {
 
       // Completed restoration and currently on splash screen: redirect to destination
       if (loc == AppRoutes.splash) {
+        final String? pending = NotificationRouter.pendingDestination;
+        if (pending != null && pending.isNotEmpty) {
+          NotificationRouter.clearPendingDestination();
+          if (sessionStore.isAuthenticated) {
+            return pending;
+          }
+          return '${AppRoutes.login}?returnTo=${Uri.encodeComponent(pending)}';
+        }
         if (sessionStore.isAuthenticated) {
           if (sessionStore.isHost) {
             return sessionStore.isOnboardingComplete
@@ -77,16 +90,22 @@ GoRouter createAppRouter({SessionStore? sessionStore}) {
           loc == AppRoutes.welcome ||
           loc == AppRoutes.otp;
       final bool isHostRoute = loc.startsWith('/host');
+      final bool isAccountRoute = loc == AppRoutes.bookings ||
+          loc == AppRoutes.inbox ||
+          loc.startsWith('/profile') ||
+          loc.startsWith('/bookings/status/');
 
-      // Unauthenticated user trying to access protected host routes
-      if (!sessionStore.isAuthenticated && isHostRoute) {
+      // Unauthenticated user trying to access protected host or account routes
+      if (!sessionStore.isAuthenticated && (isHostRoute || isAccountRoute)) {
         return '${AppRoutes.login}?returnTo=${Uri.encodeComponent(state.uri.toString())}';
       }
 
       // Authenticated user landing on login, register, welcome, or otp: redirect based on authoritative role
       if (sessionStore.isAuthenticated && isAuthRoute) {
         final String? returnTo = state.uri.queryParameters['returnTo'];
-        if (returnTo != null && returnTo.isNotEmpty && !returnTo.startsWith('/auth')) {
+        if (returnTo != null &&
+            returnTo.isNotEmpty &&
+            !returnTo.startsWith('/auth')) {
           return returnTo;
         }
         if (sessionStore.isHost) {
@@ -98,6 +117,41 @@ GoRouter createAppRouter({SessionStore? sessionStore}) {
       }
 
       return null;
+    },
+    errorBuilder: (BuildContext context, GoRouterState state) {
+      return Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const Text(
+                    'That link is unavailable',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'The page may have moved. Open notifications or explore stays instead.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: () => context.go(AppRoutes.notificationsTab),
+                    child: const Text('Open notifications'),
+                  ),
+                  TextButton(
+                    onPressed: () => context.go(AppRoutes.explore),
+                    child: const Text('Explore stays'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
     },
     routes: <RouteBase>[
       GoRoute(
@@ -225,7 +279,8 @@ GoRouter createAppRouter({SessionStore? sessionStore}) {
                 path: AppRoutes.inbox,
                 name: 'inbox',
                 builder: (BuildContext context, GoRouterState state) {
-                  return const InboxScreen();
+                  // Messaging removed — shell tab shows in-app notifications.
+                  return const NotificationsScreen(embedded: true);
                 },
               ),
             ],
@@ -348,6 +403,13 @@ GoRouter createAppRouter({SessionStore? sessionStore}) {
         },
       ),
       GoRoute(
+        path: AppRoutes.notificationPreferences,
+        name: 'notificationPreferences',
+        builder: (BuildContext context, GoRouterState state) {
+          return const NotificationPreferencesScreen();
+        },
+      ),
+      GoRoute(
         path: AppRoutes.help,
         name: 'help',
         builder: (BuildContext context, GoRouterState state) {
@@ -408,6 +470,49 @@ GoRouter createAppRouter({SessionStore? sessionStore}) {
             name: 'hostWallet',
             builder: (BuildContext context, GoRouterState state) {
               return const HostWalletScreen();
+            },
+          ),
+          GoRoute(
+            path: 'earnings/history',
+            name: 'hostEarningsHistory',
+            builder: (BuildContext context, GoRouterState state) {
+              return const HostEarningsHistoryScreen();
+            },
+          ),
+          GoRoute(
+            path: 'withdraw',
+            name: 'hostWithdraw',
+            builder: (BuildContext context, GoRouterState state) {
+              final Map<String, dynamic>? extra =
+                  state.extra as Map<String, dynamic>?;
+              return HostWithdrawScreen(
+                available: extra?['available'] as int? ?? 0,
+                bank: extra?['bank'] as Map<String, dynamic>?,
+              );
+            },
+          ),
+          GoRoute(
+            path: 'withdraw/confirm',
+            name: 'hostWithdrawConfirm',
+            builder: (BuildContext context, GoRouterState state) {
+              final Map<String, dynamic> extra =
+                  state.extra as Map<String, dynamic>;
+              return HostWithdrawConfirmScreen(
+                amount: extra['amount'] as int,
+                bank: extra['bank'] as Map<String, dynamic>,
+              );
+            },
+          ),
+          GoRoute(
+            path: 'withdraw/status',
+            name: 'hostWithdrawStatus',
+            builder: (BuildContext context, GoRouterState state) {
+              final Map<String, dynamic> extra =
+                  state.extra as Map<String, dynamic>;
+              return HostWithdrawStatusScreen(
+                result: extra['result'] as Map<String, dynamic>,
+                amount: extra['amount'] as int,
+              );
             },
           ),
           GoRoute(

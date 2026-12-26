@@ -48,9 +48,9 @@ class WishlistScreen extends StatelessWidget {
             )
           : items.isEmpty
               ? IleEmptyState(
-                  title: 'No saved stays',
+                  title: 'No saved stays yet',
                   message:
-                      'Tap the heart on a listing to save it on this device. Cloud sync needs a favourites API.',
+                      'Tap the heart on any stay to save it here for your next trip.',
                   icon: Icons.favorite_border_rounded,
                   actionLabel: 'Explore stays',
                   onAction: () => context.go(AppRoutes.explore),
@@ -68,7 +68,7 @@ class WishlistScreen extends StatelessWidget {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: AppSpacing.md),
                         child: Text(
-                          'Saved on this device only',
+                          '${items.length} ${items.length == 1 ? 'stay' : 'stays'} saved',
                           style: AppTypography.caption,
                         ),
                       );

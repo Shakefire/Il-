@@ -1,12 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Star, MapPin, Heart, ChevronLeft, ChevronRight } from "lucide-react";
 import { Property } from "@/types";
+import { api } from "@/lib/api";
 import { formatNaira } from "@/lib/utils";
 import { getFallbackImage } from "@/lib/placeholders";
+
+let cachedFavIds: Set<string> | null = null;
+let favFetchPromise: Promise<Set<string>> | null = null;
+
+async function loadSavedIds(): Promise<Set<string>> {
+  if (cachedFavIds) return cachedFavIds;
+  if (!favFetchPromise) {
+    favFetchPromise = api
+      .getFavourites()
+      .then((res) => {
+        const list = Array.isArray(res?.favourites) ? res.favourites : [];
+        cachedFavIds = new Set(list.map((f: any) => String(f.id || f.propertyId)));
+        return cachedFavIds;
+      })
+      .catch(() => new Set<string>())
+      .finally(() => {
+        favFetchPromise = null;
+      });
+  }
+  return favFetchPromise;
+}
 
 interface PropertyCardProps {
   property: Property;
@@ -27,7 +49,18 @@ export default function PropertyCard({
 
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isFavorite, setIsFavorite] = useState(false);
+  const [favBusy, setFavBusy] = useState(false);
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void loadSavedIds().then((ids) => {
+      if (active && property.id) setIsFavorite(ids.has(property.id));
+    });
+    return () => {
+      active = false;
+    };
+  }, [property.id]);
 
   const currentImage = images[currentImageIndex] || property.coverImage;
 
@@ -43,10 +76,26 @@ export default function PropertyCard({
     setCurrentImageIndex((prev) => (prev === images.length - 1 ? 0 : prev + 1));
   };
 
-  const handleToggleFavorite = (e: React.MouseEvent) => {
+  const handleToggleFavorite = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setIsFavorite((prev) => !prev);
+    if (!property.id || favBusy) return;
+    const next = !isFavorite;
+    setIsFavorite(next);
+    setFavBusy(true);
+    try {
+      if (next) {
+        await api.addFavourite(property.id);
+        cachedFavIds?.add(property.id);
+      } else {
+        await api.removeFavourite(property.id);
+        cachedFavIds?.delete(property.id);
+      }
+    } catch {
+      setIsFavorite(!next);
+    } finally {
+      setFavBusy(false);
+    }
   };
 
   return (
@@ -58,14 +107,14 @@ export default function PropertyCard({
     >
       {/* Unified Card Container */}
       <div
-        className={`h-full bg-white rounded-[18px] border p-3 sm:p-3.5 flex flex-col transition-all duration-300 shadow-xs ${
+        className={`h-full bg-white rounded-[10px] border p-2.5 sm:p-3 flex flex-col transition-[border-color,box-shadow] duration-200 shadow-ile-xs ${
           isHovered
-            ? "border-[#24483A] shadow-md ring-1 ring-[#24483A]/15 hover:shadow-md"
-            : "border-[#EAE8E3] hover:border-[#D1CEC7] hover:shadow-md"
+            ? "border-emerald shadow-ile-sm"
+            : "border-border hover:border-[#D1CEC7]"
         }`}
       >
         {/* Image Container with Mini-Gallery Affordances */}
-        <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[13px] bg-[#E7E5E0] select-none">
+        <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[8px] bg-[#E7E5E0] select-none">
           <Image
             src={
               imgError
@@ -79,28 +128,33 @@ export default function PropertyCard({
             onError={() => setImgError(true)}
           />
 
-          {/* 0. Reserved Badge */}
+          {/* 0. Reserved / temporary-hold badge (today overlap) */}
           {property.isReserved && (
             <div className="absolute top-3 left-3 z-10 pointer-events-none">
-              <span className="bg-stone-900/80 text-white text-[11px] font-semibold px-2.5 py-1 rounded-full shadow-md backdrop-blur-sm border border-white/20">
-                Booked Today
+              <span className="bg-charcoal/85 text-white text-[11px] font-semibold px-2.5 py-1 rounded-md">
+                Booked today
+              </span>
+            </div>
+          )}
+          {!property.isReserved && property.isTemporarilyHeld && (
+            <div className="absolute top-3 left-3 z-10 pointer-events-none">
+              <span className="bg-charcoal/75 text-white text-[11px] font-semibold px-2.5 py-1 rounded-md">
+                Hold in progress
               </span>
             </div>
           )}
 
-          {/* 1. Verified Stay Pill Badge */}
-          {property.verified && !property.isReserved && (
-            <div className="absolute top-3 left-3 bg-white/95 backdrop-blur-sm px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold text-[#171717] tracking-tight border border-[#E7E5E0]/60 shadow-xs pointer-events-none">
+          {property.verified && !property.isReserved && !property.isTemporarilyHeld && (
+            <div className="absolute top-3 left-3 bg-white/95 px-2.5 py-0.5 rounded-md text-[11.5px] font-semibold text-primary tracking-tight border border-border pointer-events-none">
               Verified stay
             </div>
           )}
 
-          {/* 2. Quick Action: Save / Favorite Button */}
           {!property.isReserved && (
           <button
             type="button"
             onClick={handleToggleFavorite}
-            className="absolute top-2.5 right-2.5 p-2 rounded-full bg-black/35 hover:bg-black/55 backdrop-blur-md text-white transition-all duration-200 border border-white/20 shadow-xs hover:scale-110 active:scale-95 focus:outline-none"
+            className="absolute top-2.5 right-2.5 p-2.5 min-h-[44px] min-w-[44px] rounded-lg bg-black/35 hover:bg-black/55 text-white transition-colors duration-150 border border-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 inline-flex items-center justify-center cursor-pointer"
             aria-label={isFavorite ? "Remove from saved shortlist" : "Save stay to shortlist"}
           >
             <Heart
@@ -121,28 +175,26 @@ export default function PropertyCard({
               <button
                 type="button"
                 onClick={handlePrevImage}
-                className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/90 hover:bg-white text-[#171717] flex items-center justify-center shadow-md transition-all duration-150 opacity-0 group-hover:opacity-100 hover:scale-105 active:scale-90 focus:outline-none"
+                className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 min-h-[44px] min-w-[36px] rounded-lg bg-white/95 hover:bg-white text-primary flex items-center justify-center shadow-ile-xs transition-opacity duration-150 opacity-0 group-hover:opacity-100 focus:outline-none cursor-pointer"
                 aria-label="Previous photo"
               >
-                <ChevronLeft size={16} strokeWidth={2.5} />
+                <ChevronLeft size={16} strokeWidth={2.5} aria-hidden="true" />
               </button>
 
-              {/* Next Arrow */}
               <button
                 type="button"
                 onClick={handleNextImage}
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/90 hover:bg-white text-[#171717] flex items-center justify-center shadow-md transition-all duration-150 opacity-0 group-hover:opacity-100 hover:scale-105 active:scale-90 focus:outline-none"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 min-h-[44px] min-w-[36px] rounded-lg bg-white/95 hover:bg-white text-primary flex items-center justify-center shadow-ile-xs transition-opacity duration-150 opacity-0 group-hover:opacity-100 focus:outline-none cursor-pointer"
                 aria-label="Next photo"
               >
-                <ChevronRight size={16} strokeWidth={2.5} />
+                <ChevronRight size={16} strokeWidth={2.5} aria-hidden="true" />
               </button>
 
-              {/* Dot Indicators */}
               <div className="absolute bottom-2.5 inset-x-0 flex items-center justify-center gap-1.5 pointer-events-none">
                 {images.slice(0, 5).map((_, idx) => (
                   <span
                     key={idx}
-                    className={`transition-all duration-200 rounded-full shadow-xs ${
+                    className={`transition-all duration-200 rounded-sm ${
                       idx === currentImageIndex
                         ? "w-3.5 h-1.5 bg-white"
                         : "w-1.5 h-1.5 bg-white/60"
@@ -181,6 +233,17 @@ export default function PropertyCard({
                 {property.neighborhood}, {property.city}
               </span>
             </p>
+
+            {/* Apartment type & capacity */}
+            <p className="text-[12.5px] text-[#6B6B67] truncate">
+              {[
+                property.propertyType,
+                `${property.bedrooms} ${property.bedrooms === 1 ? "bedroom" : "bedrooms"}`,
+                `Up to ${property.maxGuests} ${property.maxGuests === 1 ? "guest" : "guests"}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
           </div>
 
           {/* Pricing & Review count footer */}
@@ -191,9 +254,11 @@ export default function PropertyCard({
               </span>
               <span className="text-[#6B6B67] font-normal text-[13px]">/ night</span>
             </div>
-            <span className="text-[12px] text-[#8B8B86]">
-              {property.reviewCount} reviews
-            </span>
+            {property.reviewCount > 0 && (
+              <span className="text-[12px] text-[#8B8B86]">
+                {property.reviewCount} {property.reviewCount === 1 ? "review" : "reviews"}
+              </span>
+            )}
           </div>
         </div>
       </div>
