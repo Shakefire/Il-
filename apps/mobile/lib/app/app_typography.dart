@@ -2,58 +2,61 @@ import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
 
-/// Ilé typography — Playfair Display (bundled as DM Serif stand-in until
-/// Playfair assets ship) + Plus Jakarta Sans. Editorial headings use
-/// weight 600 and `-0.02em` tracking per Style 1.
-/// Auth screens use [Auth] tokens only (Plus Jakarta Sans — no display serif).
+/// Ilé typography — DM Serif Display (native Regular weight 400 — no synthetic
+/// faux-bolding) + Plus Jakarta Sans across UI, forms, and Auth flows.
+///
+/// Follows the standardized hospitality hierarchy:
+/// Display 40 / Secondary Display 32 / Welcome 30 / Section 24 / Page Title 20 /
+/// Price 18 / Card Title 17 / Body & Inputs 16 / Button 15 / Supporting 14 /
+/// Form Label 13 / Caption, Nav & Legal 12.
 abstract final class AppTypography {
-  /// High-contrast serif for greetings / page titles (Style 1 display).
+  /// High-contrast editorial serif for greetings, page titles, and headings.
   static const String displayFamily = 'DM Serif Display';
   static const String sansFamily = 'Plus Jakarta Sans';
   static const String authFamily = sansFamily;
 
   static const TextStyle display = TextStyle(
     fontFamily: displayFamily,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w400,
     fontSize: 40,
-    height: 1.1,
-    letterSpacing: -0.8,
+    height: 1.12,
+    letterSpacing: -0.6,
     color: EditorialColors.ink,
   );
 
   static const TextStyle displayXl = TextStyle(
     fontFamily: displayFamily,
-    fontWeight: FontWeight.w600,
-    fontSize: 30,
+    fontWeight: FontWeight.w400,
+    fontSize: 32,
     height: 1.15,
-    letterSpacing: -0.6,
+    letterSpacing: -0.5,
     color: EditorialColors.ink,
   );
 
   static const TextStyle screenTitle = TextStyle(
     fontFamily: displayFamily,
-    fontWeight: FontWeight.w600,
-    fontSize: 18,
+    fontWeight: FontWeight.w400,
+    fontSize: 20,
     height: 1.2,
-    letterSpacing: -0.36,
+    letterSpacing: -0.3,
     color: EditorialColors.ink,
   );
 
   static const TextStyle sectionHeading = TextStyle(
     fontFamily: displayFamily,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w400,
     fontSize: 24,
     height: 1.2,
-    letterSpacing: -0.48,
+    letterSpacing: -0.4,
     color: EditorialColors.ink,
   );
 
   static const TextStyle greeting = TextStyle(
     fontFamily: displayFamily,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w400,
     fontSize: 24,
-    height: 1.15,
-    letterSpacing: -0.48,
+    height: 1.18,
+    letterSpacing: -0.4,
     color: EditorialColors.ink,
   );
 
@@ -69,8 +72,8 @@ abstract final class AppTypography {
   static const TextStyle body = TextStyle(
     fontFamily: sansFamily,
     fontWeight: FontWeight.w400,
-    fontSize: 15,
-    height: 1.55,
+    fontSize: 16,
+    height: 1.5,
     letterSpacing: 0,
     color: AppColors.foreground,
   );
@@ -78,8 +81,8 @@ abstract final class AppTypography {
   static const TextStyle bodyMedium = TextStyle(
     fontFamily: sansFamily,
     fontWeight: FontWeight.w500,
-    fontSize: 15,
-    height: 1.55,
+    fontSize: 16,
+    height: 1.5,
     letterSpacing: 0,
     color: AppColors.foreground,
   );
@@ -87,7 +90,7 @@ abstract final class AppTypography {
   static const TextStyle supporting = TextStyle(
     fontFamily: sansFamily,
     fontWeight: FontWeight.w400,
-    fontSize: 13,
+    fontSize: 14,
     height: 1.45,
     letterSpacing: 0,
     color: AppColors.foregroundSecondary,
@@ -105,7 +108,7 @@ abstract final class AppTypography {
   static const TextStyle button = TextStyle(
     fontFamily: sansFamily,
     fontWeight: FontWeight.w600,
-    fontSize: 14,
+    fontSize: 15,
     height: 1.2,
     letterSpacing: 0,
     color: AppColors.onDark,
@@ -114,7 +117,7 @@ abstract final class AppTypography {
   static const TextStyle buttonSecondary = TextStyle(
     fontFamily: sansFamily,
     fontWeight: FontWeight.w500,
-    fontSize: 14,
+    fontSize: 15,
     height: 1.2,
     letterSpacing: 0,
     color: AppColors.textMuted,
@@ -131,10 +134,10 @@ abstract final class AppTypography {
 
   static const TextStyle microLabel = TextStyle(
     fontFamily: sansFamily,
-    fontWeight: FontWeight.w700,
-    fontSize: 11,
-    height: 1.2,
-    letterSpacing: 0.55,
+    fontWeight: FontWeight.w600,
+    fontSize: 12,
+    height: 1.25,
+    letterSpacing: 0.4,
     color: AppColors.foreground,
   );
 
@@ -155,7 +158,7 @@ abstract final class AppTypography {
     letterSpacing: 0,
   );
 
-  /// Named auth / onboarding type scale (Plus Jakarta Sans — no DM Serif).
+  /// Named auth / onboarding type scale (Plus Jakarta Sans — readable mobile sizes).
   // ignore: constant_identifier_names
   static const AuthTypography Auth = AuthTypography._();
 
@@ -178,7 +181,8 @@ abstract final class AppTypography {
   );
 }
 
-/// Auth screen type scale — access via [AppTypography.Auth] or this class.
+/// Auth screen type scale — access via [AppTypography.Auth].
+/// Minimum readable size is 12px; form inputs are 16px for comfortable Android typing.
 class AuthTypography {
   const AuthTypography._();
 
@@ -187,8 +191,8 @@ class AuthTypography {
   final TextStyle welcomeHeadline = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w700,
-    fontSize: 28,
-    height: 34 / 28,
+    fontSize: 30,
+    height: 1.2,
     letterSpacing: -0.4,
     color: AppColors.onDark,
   );
@@ -196,48 +200,44 @@ class AuthTypography {
   final TextStyle welcomeSupporting = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w400,
-    fontSize: 14,
-    height: 20 / 14,
+    fontSize: 15,
+    height: 1.45,
     letterSpacing: 0,
     color: AppColors.onDark,
   );
 
-  /// `text-sm font-bold` over auth hero (~14–15 px).
   final TextStyle overlayHeading = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w700,
-    fontSize: 14.5,
-    height: 1.15,
-    letterSpacing: -0.25,
+    fontSize: 16,
+    height: 1.25,
+    letterSpacing: -0.2,
     color: AppColors.onDark,
   );
 
-  /// Compact subtitle over auth hero (~8–9 px).
   final TextStyle overlaySupporting = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w400,
-    fontSize: 8.5,
-    height: 1.3,
+    fontSize: 13,
+    height: 1.4,
     letterSpacing: 0,
-    color: Color(0xEEFFFFFF),
+    color: Color(0xF0FFFFFF),
   );
 
-  /// Small form label (~9–10 px).
   final TextStyle formLabel = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w500,
-    fontSize: 9.5,
-    height: 1.2,
+    fontSize: 13,
+    height: 1.25,
     letterSpacing: 0,
     color: AuthColors.mediumGray,
   );
 
-  /// Compact input text (~10–12 px).
   final TextStyle input = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w500,
-    fontSize: 11.0,
-    height: 1.2,
+    fontSize: 16,
+    height: 1.35,
     letterSpacing: 0,
     color: AuthColors.inputText,
   );
@@ -245,48 +245,44 @@ class AuthTypography {
   final TextStyle inputHint = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w400,
-    fontSize: 11.0,
-    height: 1.2,
+    fontSize: 14,
+    height: 1.35,
     letterSpacing: 0,
     color: AuthColors.inputHint,
   );
 
-  /// Compact CTA button (~12 px).
   final TextStyle button = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w600,
-    fontSize: 12.0,
+    fontSize: 15,
     height: 1.2,
     letterSpacing: 0,
     color: AppColors.onDark,
   );
 
-  /// Forgot Password text in Ilé emerald (~9 px).
   final TextStyle forgotPassword = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w600,
-    fontSize: 9.0,
-    height: 1.2,
+    fontSize: 13,
+    height: 1.25,
     letterSpacing: 0,
     color: AuthColors.primary,
   );
 
-  /// Compact OR divider text (~8–9 px).
   final TextStyle orDivider = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w500,
-    fontSize: 8.5,
-    height: 1.2,
-    letterSpacing: 0.5,
+    fontSize: 12,
+    height: 1.25,
+    letterSpacing: 0.4,
     color: AuthColors.inputHint,
   );
 
-  /// Compact bottom prompt text (~10 px).
   final TextStyle bottomNav = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w400,
-    fontSize: 10.0,
-    height: 1.25,
+    fontSize: 13,
+    height: 1.3,
     letterSpacing: 0,
     color: AuthColors.mediumGray,
   );
@@ -294,18 +290,17 @@ class AuthTypography {
   final TextStyle bottomNavLink = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w600,
-    fontSize: 10.0,
-    height: 1.25,
+    fontSize: 13,
+    height: 1.3,
     letterSpacing: 0,
     color: AuthColors.primary,
   );
 
-  /// Terms & Conditions text (~9 px).
   final TextStyle terms = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w400,
-    fontSize: 9.0,
-    height: 1.3,
+    fontSize: 12,
+    height: 1.4,
     letterSpacing: 0,
     color: AuthColors.mediumGray,
   );
@@ -313,8 +308,8 @@ class AuthTypography {
   final TextStyle termsLink = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w600,
-    fontSize: 9.0,
-    height: 1.3,
+    fontSize: 12,
+    height: 1.4,
     letterSpacing: 0,
     color: AuthColors.primary,
   );
@@ -322,17 +317,17 @@ class AuthTypography {
   final TextStyle otpTitle = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w600,
-    fontSize: 22,
-    height: 27 / 22,
-    letterSpacing: -0.25,
+    fontSize: 24,
+    height: 1.25,
+    letterSpacing: -0.3,
     color: AppColors.foreground,
   );
 
   final TextStyle otpDescription = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w400,
-    fontSize: 12,
-    height: 15 / 12,
+    fontSize: 14,
+    height: 1.45,
     letterSpacing: 0,
     color: AppColors.foregroundSecondary,
   );
@@ -340,8 +335,8 @@ class AuthTypography {
   final TextStyle otpDigit = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w600,
-    fontSize: 16,
-    height: 20 / 16,
+    fontSize: 18,
+    height: 1.25,
     letterSpacing: 0,
     color: AppColors.foreground,
   );
@@ -349,17 +344,17 @@ class AuthTypography {
   final TextStyle otpCountdown = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w400,
-    fontSize: 12,
-    height: 15 / 12,
+    fontSize: 14,
+    height: 1.4,
     letterSpacing: 0,
     color: AppColors.foreground,
   );
 
   final TextStyle otpResend = const TextStyle(
     fontFamily: _family,
-    fontWeight: FontWeight.w500,
-    fontSize: 12,
-    height: 15 / 12,
+    fontWeight: FontWeight.w600,
+    fontSize: 14,
+    height: 1.4,
     letterSpacing: 0,
     color: AuthColors.primary,
     decoration: TextDecoration.underline,
@@ -370,7 +365,7 @@ class AuthTypography {
     fontFamily: _family,
     fontWeight: FontWeight.w500,
     fontSize: 14,
-    height: 20 / 14,
+    height: 1.4,
     letterSpacing: 0,
     color: AppColors.onDark,
   );
@@ -378,17 +373,17 @@ class AuthTypography {
   final TextStyle dialogTitle = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w600,
-    fontSize: 16,
-    height: 20 / 16,
-    letterSpacing: -0.15,
+    fontSize: 18,
+    height: 1.3,
+    letterSpacing: -0.2,
     color: AppColors.foreground,
   );
 
   final TextStyle dialogBody = const TextStyle(
     fontFamily: _family,
     fontWeight: FontWeight.w400,
-    fontSize: 12,
-    height: 16 / 12,
+    fontSize: 14,
+    height: 1.45,
     letterSpacing: 0,
     color: AppColors.foregroundSecondary,
   );

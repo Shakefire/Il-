@@ -85,8 +85,9 @@ class _IleButtonState extends State<IleButton> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
-        height: height,
+        constraints: BoxConstraints(minHeight: height),
         padding: EdgeInsets.symmetric(
+          vertical: 10,
           horizontal: widget.variant == IleButtonVariant.text
               ? AppSpacing.xs
               : widget.variant == IleButtonVariant.primary

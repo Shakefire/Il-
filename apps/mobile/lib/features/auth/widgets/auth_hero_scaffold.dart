@@ -107,10 +107,12 @@ class AuthHeroScaffold extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              // Upper Image Area: Contains the horizontal translucent overlay band
-                              SizedBox(
-                                height: topHeight,
+                              // Upper Image Area: flexible minHeight so enlarged text never clips
+                              ConstrainedBox(
+                                constraints: BoxConstraints(minHeight: topHeight),
                                 child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
@@ -120,7 +122,7 @@ class AuthHeroScaffold extends StatelessWidget {
                                           AppSpacing.authCardHorizontal - 4,
                                           AppSpacing.xs,
                                           AppSpacing.authCardHorizontal,
-                                          0,
+                                          12,
                                         ),
                                         child: Align(
                                           alignment: Alignment.centerLeft,
@@ -141,8 +143,9 @@ class AuthHeroScaffold extends StatelessWidget {
                                             },
                                           ),
                                         ),
-                                      ),
-                                    const Spacer(),
+                                      )
+                                    else
+                                      const SizedBox(height: 24),
 
                                     // Translucent dark overlay extending horizontally across the image
                                     Padding(
@@ -154,7 +157,7 @@ class AuthHeroScaffold extends StatelessWidget {
                                         width: double.infinity,
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 14,
-                                          vertical: 7,
+                                          vertical: 10,
                                         ),
                                         decoration: BoxDecoration(
                                           color: AuthColors.heroOverlay,

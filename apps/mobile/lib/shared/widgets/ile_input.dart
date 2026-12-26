@@ -113,7 +113,7 @@ class _IleInputState extends State<IleInput> {
 
   TextStyle get _inputStyle => widget.compact
       ? AppTypography.Auth.input
-      : AppTypography.body.copyWith(fontSize: 14, color: AppColors.textMain);
+      : AppTypography.body.copyWith(color: AppColors.textMain);
 
   TextStyle get _hintStyle => widget.compact
       ? AppTypography.Auth.inputHint

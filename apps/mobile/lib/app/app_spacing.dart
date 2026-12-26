@@ -33,20 +33,20 @@ abstract final class AppSpacing {
   static const double guestGateIcon = 64;
   static const double guestCtaHeight = 50;
 
-  /// Compact auth form metrics (login / register / OTP).
-  static const double authInputHeight = 35;
-  static const double authButtonHeight = 35;
+  /// Accessible auth form metrics (login / register / OTP).
+  static const double authInputHeight = 48;
+  static const double authButtonHeight = 48;
   static const double authCardHorizontal = 20;
-  static const double authCardVertical = 15;
-  static const double authCardBottom = 22;
-  static const double authFieldGap = 7;
-  static const double authLabelGap = 3;
-  static const double authSectionGap = 8;
-  static const double authSocialSize = 31;
-  static const double authSocialIconSize = 14;
-  static const double authFieldIconSize = 15;
-  static const double authCardTopFractionLogin = 0.38;
-  static const double authCardTopFractionSignup = 0.35;
+  static const double authCardVertical = 20;
+  static const double authCardBottom = 24;
+  static const double authFieldGap = 12;
+  static const double authLabelGap = 6;
+  static const double authSectionGap = 14;
+  static const double authSocialSize = 44;
+  static const double authSocialIconSize = 18;
+  static const double authFieldIconSize = 18;
+  static const double authCardTopFractionLogin = 0.30;
+  static const double authCardTopFractionSignup = 0.25;
   static const double authOverlayGap = 20;
   static const double authOtpDiameter = 45;
   static const double authOtpGap = 10;

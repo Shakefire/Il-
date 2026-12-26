@@ -31,5 +31,25 @@ void main() {
       expect(AppColors.infoText.toARGB32(), 0xFF1B65C5);
       expect(AppColors.criticalText.toARGB32(), 0xFFB91C1C);
     });
+
+    test('typography scale meets hospitality readability minimums', () {
+      expect(AppTypography.display.fontSize, 40);
+      expect(AppTypography.display.fontWeight, FontWeight.w400);
+      expect(AppTypography.displayXl.fontSize, 32);
+      expect(AppTypography.sectionHeading.fontSize, 24);
+      expect(AppTypography.screenTitle.fontSize, 20);
+      expect(AppTypography.body.fontSize, 16);
+      expect(AppTypography.supporting.fontSize, 14);
+      expect(AppTypography.microLabel.fontSize, 12);
+
+      expect(AppTypography.Auth.welcomeHeadline.fontSize, greaterThanOrEqualTo(30));
+      expect(AppTypography.Auth.otpTitle.fontSize, greaterThanOrEqualTo(24));
+      expect(AppTypography.Auth.dialogTitle.fontSize, greaterThanOrEqualTo(18));
+      expect(AppTypography.Auth.input.fontSize, greaterThanOrEqualTo(16));
+      expect(AppTypography.Auth.button.fontSize, greaterThanOrEqualTo(14));
+      expect(AppTypography.Auth.formLabel.fontSize, greaterThanOrEqualTo(12));
+      expect(AppTypography.Auth.overlaySupporting.fontSize, greaterThanOrEqualTo(12));
+      expect(AppTypography.Auth.terms.fontSize, greaterThanOrEqualTo(12));
+    });
   });
 }
