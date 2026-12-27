@@ -37,7 +37,7 @@ class NotificationPermissionSheet extends StatelessWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => const NotificationPermissionSheet(),
-    );
+    ).whenComplete(() => markPrompted());
   }
 
   @override

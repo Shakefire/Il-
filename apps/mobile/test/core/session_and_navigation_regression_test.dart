@@ -9,6 +9,7 @@ import 'package:ile_mobile/app/app_spacing.dart';
 import 'package:ile_mobile/core/api/api_client.dart';
 import 'package:ile_mobile/core/api/ile_api.dart';
 import 'package:ile_mobile/core/api/session_token_store.dart';
+import 'package:ile_mobile/core/models/user.dart';
 import 'package:ile_mobile/core/services/notification_router.dart';
 import 'package:ile_mobile/core/state/notification_inbox_store.dart';
 import 'package:ile_mobile/core/state/session_store.dart';
@@ -292,6 +293,28 @@ void main() {
       expect(
         NotificationRouter.resolveDestination(deepLink: 'https://ilestays.ng/notifications'),
         '/inbox',
+      );
+      expect(
+        NotificationRouter.resolveDestination(
+          eventType: 'PAYOUT_DISBURSED',
+          isHostContext: true,
+        ),
+        '/host/earnings/history',
+      );
+      expect(
+        NotificationRouter.resolveDestination(
+          entityType: 'booking',
+          entityId: 'bk_55',
+          eventType: 'BOOKING_CONFIRMED',
+          isHostContext: true,
+        ),
+        '/host/reservations/bk_55',
+      );
+      expect(
+        UserProfile.fromJson(<String, dynamic>{
+          'verificationStatus': 'UNDER_REVIEW',
+        }).isInReview,
+        isTrue,
       );
     });
   });

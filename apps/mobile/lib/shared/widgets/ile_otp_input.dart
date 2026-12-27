@@ -142,23 +142,26 @@ class IleOtpInputState extends State<IleOtpInput> {
   Widget build(BuildContext context) {
     return Semantics(
       label: 'One-time password',
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: List<Widget>.generate(widget.length, (int index) {
-          return Padding(
-            padding: EdgeInsets.only(
-              right: index == widget.length - 1 ? 0 : AppSpacing.authOtpGap,
-            ),
-            child: _OtpCircleField(
-              controller: _controllers[index],
-              focusNode: _focusNodes[index],
-              enabled: widget.enabled,
-              hasError: widget.hasError,
-              onChanged: (String value) => _handleChanged(index, value),
-              onKeyEvent: (KeyEvent event) => _handleKey(index, event),
-            ),
-          );
-        }),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List<Widget>.generate(widget.length, (int index) {
+            return Padding(
+              padding: EdgeInsets.only(
+                right: index == widget.length - 1 ? 0 : AppSpacing.authOtpGap,
+              ),
+              child: _OtpCircleField(
+                controller: _controllers[index],
+                focusNode: _focusNodes[index],
+                enabled: widget.enabled,
+                hasError: widget.hasError,
+                onChanged: (String value) => _handleChanged(index, value),
+                onKeyEvent: (KeyEvent event) => _handleKey(index, event),
+              ),
+            );
+          }),
+        ),
       ),
     );
   }

@@ -147,9 +147,15 @@ class _MarketplaceShellState extends State<MarketplaceShell> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(
                     minHeight: AppSpacing.dockHeight,
-                    maxHeight: AppSpacing.dockHeight + 16,
                   ),
-                  child: ValueListenableBuilder<double>(
+                  child: MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      textScaler: MediaQuery.textScalerOf(context).clamp(
+                        minScaleFactor: 0.9,
+                        maxScaleFactor: 1.2,
+                      ),
+                    ),
+                    child: ValueListenableBuilder<double>(
                     valueListenable: marketplaceSwipeOffset,
                     builder: (
                       BuildContext context,
@@ -181,6 +187,7 @@ class _MarketplaceShellState extends State<MarketplaceShell> {
                         }),
                       );
                     },
+                  ),
                   ),
                 ),
               ),

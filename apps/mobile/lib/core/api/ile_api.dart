@@ -238,8 +238,14 @@ class IleApi {
         .toList();
   }
 
-  Future<Map<String, dynamic>> getStayDetails(String bookingId) async {
-    final dynamic body = await _client.get('/api/bookings/$bookingId/contact');
+  Future<Map<String, dynamic>> getStayDetails(
+    String bookingId, {
+    String? accessToken,
+  }) async {
+    final dynamic body = await _client.get(
+      '/api/bookings/$bookingId/contact',
+      accessToken: accessToken,
+    );
     if (body is Map<String, dynamic>) return body;
     if (body is Map) return Map<String, dynamic>.from(body);
     return <String, dynamic>{};

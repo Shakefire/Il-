@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -74,52 +72,12 @@ class HostChromeAppBar extends StatefulWidget implements PreferredSizeWidget {
   State<HostChromeAppBar> createState() => _HostChromeAppBarState();
 }
 
-class _HostChromeAppBarState extends State<HostChromeAppBar>
-    with WidgetsBindingObserver {
-  static Timer? _sharedPoll;
-  static int _activeNotificationListeners = 0;
-
+class _HostChromeAppBarState extends State<HostChromeAppBar> {
   @override
   void initState() {
     super.initState();
-    if (widget.showNotifications) {
-      WidgetsBinding.instance.addObserver(this);
-      _activeNotificationListeners += 1;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        final NotificationInboxStore inbox =
-            context.read<NotificationInboxStore>();
-        if (_activeNotificationListeners == 1) {
-          inbox.refresh(limit: 1);
-        }
-        _sharedPoll ??= Timer.periodic(const Duration(seconds: 15), (_) {
-          if (_activeNotificationListeners > 0) {
-            inbox.refresh(limit: 1);
-          }
-        });
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    if (widget.showNotifications) {
-      _activeNotificationListeners =
-          (_activeNotificationListeners - 1).clamp(0, 999);
-      if (_activeNotificationListeners == 0) {
-        _sharedPoll?.cancel();
-        _sharedPoll = null;
-      }
-      WidgetsBinding.instance.removeObserver(this);
-    }
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && widget.showNotifications) {
-      context.read<NotificationInboxStore>().refresh(limit: 1);
-    }
+    // NotificationInboxStore owns its own polling & lifecycle; avoid triggering
+    // limit=1 overwrites across 5 mounted IndexedStack tabs.
   }
 
   void _handleBack() {
@@ -185,7 +143,7 @@ class _HostChromeAppBarState extends State<HostChromeAppBar>
               final NotificationInboxStore inbox =
                   context.read<NotificationInboxStore>();
               await context.push(AppRoutes.hostNotifications);
-              if (mounted) inbox.refresh(limit: 1);
+              if (mounted) inbox.refresh(limit: 50);
             },
             child: Badge(
               isLabelVisible: unread > 0,
@@ -227,7 +185,8 @@ class _HostChromeAppBarState extends State<HostChromeAppBar>
       scrolledUnderElevation: 0,
       systemOverlayStyle: SystemUiOverlayStyle.dark,
       centerTitle: false,
-      titleSpacing: widget.showBack ? 0 : 16,
+      leadingWidth: widget.showBack ? 64 : null,
+      titleSpacing: widget.showBack ? 8 : 16,
       leading: widget.showBack
           ? Padding(
               padding: const EdgeInsets.only(left: 12),

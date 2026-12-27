@@ -31,10 +31,12 @@ class NotificationRouter {
     String? entityId,
     String? eventType,
     Map<String, dynamic>? data,
+    bool isHostContext = false,
+    String fallback = AppRoutes.notificationsTab,
   }) {
     try {
       if (deepLink != null && deepLink.isNotEmpty) {
-        final String? mapped = _mapDeepLink(deepLink);
+        final String? mapped = _mapDeepLink(deepLink, fallback: fallback);
         if (mapped != null) return mapped;
       }
 
@@ -44,11 +46,17 @@ class NotificationRouter {
           data?['entityId']?.toString() ??
           '';
 
-      if (resolvedEntity == 'booking' ||
-          (eventType != null && eventType.contains('BOOKING'))) {
-        final bool isHostEvent = eventType != null &&
-            (eventType.startsWith('HOST_') ||
-                eventType.contains('REQUEST_RECEIVED'));
+      final String upperEvent = (eventType ?? '').toUpperCase();
+      if (upperEvent.contains('PAYOUT') ||
+          upperEvent.contains('WITHDRAWAL') ||
+          upperEvent.contains('WALLET')) {
+        return AppRoutes.hostEarningsHistory;
+      }
+
+      if (resolvedEntity == 'booking' || upperEvent.contains('BOOKING')) {
+        final bool isHostEvent = isHostContext ||
+            upperEvent.startsWith('HOST_') ||
+            upperEvent.contains('REQUEST_RECEIVED');
         if (targetId.isNotEmpty) {
           return isHostEvent
               ? AppRoutes.hostReservationDetailPath(targetId)
@@ -61,14 +69,13 @@ class NotificationRouter {
         return AppRoutes.hostPropertyDetailPath(targetId);
       }
 
-      if (eventType != null &&
-          (eventType.contains('KYC') || eventType.contains('APPLICATION'))) {
+      if (upperEvent.contains('KYC') || upperEvent.contains('APPLICATION')) {
         return AppRoutes.hostOnboarding;
       }
 
-      return AppRoutes.notificationsTab;
+      return isHostContext ? AppRoutes.hostNotifications : fallback;
     } catch (_) {
-      return AppRoutes.notificationsTab;
+      return isHostContext ? AppRoutes.hostNotifications : fallback;
     }
   }
 
@@ -81,13 +88,18 @@ class NotificationRouter {
     String? entityId,
     String? eventType,
     Map<String, dynamic>? data,
+    bool isHostContext = false,
   }) {
+    final String fallback =
+        isHostContext ? AppRoutes.hostNotifications : AppRoutes.notificationsTab;
     final String destination = resolveDestination(
       deepLink: deepLink,
       entityType: entityType,
       entityId: entityId,
       eventType: eventType,
       data: data,
+      isHostContext: isHostContext,
+      fallback: fallback,
     );
 
     if (!isAuthenticated) {
@@ -126,7 +138,10 @@ class NotificationRouter {
     return false;
   }
 
-  static String? _mapDeepLink(String deepLink) {
+  static String? _mapDeepLink(
+    String deepLink, {
+    String fallback = AppRoutes.notificationsTab,
+  }) {
     final String trimmed = deepLink.trim();
     if (trimmed.isEmpty) return null;
 
@@ -179,10 +194,10 @@ class NotificationRouter {
     }
     if (path.startsWith('/properties/') || path.startsWith('/stay/')) {
       final String slugOrId = path.split('/').last;
-      if (path.startsWith('/stay/') && slugOrId.isNotEmpty) {
+      if (slugOrId.isNotEmpty) {
         return AppRoutes.propertyDetailsPath(slugOrId);
       }
-      return AppRoutes.hostDashboard;
+      return AppRoutes.explore;
     }
     if (path.contains('/host/onboarding') ||
         path.contains('/host/kyc') ||
@@ -224,7 +239,7 @@ class NotificationRouter {
     if (_isKnownMobilePath(path)) {
       return '$path$query';
     }
-    return AppRoutes.notificationsTab;
+    return fallback;
   }
 
   static bool _isKnownMobilePath(String path) {

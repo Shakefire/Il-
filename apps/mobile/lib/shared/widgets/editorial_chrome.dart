@@ -313,7 +313,6 @@ class TopNavBar extends StatelessWidget implements PreferredSizeWidget {
             iconColor: EditorialColors.brand,
             borderColor: EditorialColors.stroke,
           );
-    final double reservedSide = explorePill ? 108 : 52;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
@@ -327,18 +326,20 @@ class TopNavBar extends StatelessWidget implements PreferredSizeWidget {
                 bottom: BorderSide(color: EditorialColors.headerRule),
               ),
             ),
-            child: SizedBox(
-              width: double.infinity,
-              height: AppSpacing.topNavHeight,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: double.infinity,
+                minHeight: AppSpacing.topNavHeight,
+              ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Stack(
-                  fit: StackFit.expand,
-                  alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Center(
+                    leading,
+                    Expanded(
                       child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: reservedSide),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: Text(
                           title,
                           maxLines: 1,
@@ -348,14 +349,7 @@ class TopNavBar extends StatelessWidget implements PreferredSizeWidget {
                         ),
                       ),
                     ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: leading,
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: trailing ?? const SizedBox(width: 38, height: 38),
-                    ),
+                    trailing ?? const SizedBox(width: 38, height: 38),
                   ],
                 ),
               ),

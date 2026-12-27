@@ -21,6 +21,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/utils/media_url.dart';
 import '../../core/validation/kyc_validators.dart';
 import '../../shared/widgets/ile_button.dart';
+import '../../shared/widgets/ile_error_state.dart';
 import '../../shared/widgets/ile_loading_indicator.dart';
 import '../../shared/widgets/location_autocomplete_sheet.dart';
 import 'host_chrome.dart';
@@ -42,11 +43,15 @@ class HostPropertyEditorScreen extends StatefulWidget {
 
 class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
   bool _loading = false;
+  bool _loadFailed = false;
   bool _saving = false;
   String? _error;
   String? _notice;
   int _step = 0;
   String? _createdId;
+  VoidCallback? _queueListener;
+  DurableUploadQueue? _boundQueue;
+  final Set<String> _deletedUrls = <String>{};
 
   // KYC status check
   bool _kycChecked = false;
@@ -197,6 +202,9 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
 
   @override
   void dispose() {
+    if (_queueListener != null && _boundQueue != null) {
+      _boundQueue!.removeListener(_queueListener!);
+    }
     _titleCtrl.dispose();
     _descriptionCtrl.dispose();
     _taglineCtrl.dispose();
@@ -217,6 +225,7 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
   Future<void> _checkKycAndLoad() async {
     setState(() {
       _loading = true;
+      _loadFailed = false;
       _error = null;
     });
 
@@ -239,9 +248,19 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
         await _loadProperty(widget.propertyId!);
       }
     } on ApiException catch (err) {
-      if (mounted) setState(() => _error = err.message);
-    } catch (err) {
-      if (mounted) setState(() => _error = err.toString());
+      if (mounted) {
+        setState(() {
+          _error = err.message;
+          _loadFailed = widget.propertyId != null && widget.propertyId!.isNotEmpty;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'We couldn\'t load this listing right now. Please try again.';
+          _loadFailed = widget.propertyId != null && widget.propertyId!.isNotEmpty;
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -375,8 +394,20 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
           _imageUrls.isNotEmpty) {
         _coverUrl = _imageUrls.first;
       }
-    } catch (err) {
-      _error = err.toString();
+    } on ApiException catch (err) {
+      if (mounted) {
+        setState(() {
+          _error = err.message;
+          _loadFailed = true;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'We couldn\'t load this listing right now. Please try again.';
+          _loadFailed = true;
+        });
+      }
     }
   }
 
@@ -417,8 +448,10 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
       'exactAddress': _addressCtrl.text.trim(),
       if (_unitCtrl.text.trim().isNotEmpty)
         'unitNumber': _unitCtrl.text.trim(),
-      'latitude': _latitude ?? 9.0765,
-      'longitude': _longitude ?? 7.3986,
+      if (_latitude != null && _longitude != null) ...<String, dynamic>{
+        'latitude': _latitude,
+        'longitude': _longitude,
+      },
       'bedrooms': _bedrooms,
       'bathrooms': _bathrooms,
       'beds': _beds,
@@ -783,12 +816,14 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
       final List<String> completedUrls = rows
           .where((DurableUploadTask t) =>
               t.status == UploadTaskStatus.completed &&
-              (t.remoteUrl?.isNotEmpty ?? false))
+              (t.remoteUrl?.isNotEmpty ?? false) &&
+              !_deletedUrls.contains(t.remoteUrl))
           .map((DurableUploadTask t) => t.remoteUrl!)
           .toList();
-      final int failed = rows
+      final List<DurableUploadTask> failedTasks = rows
           .where((DurableUploadTask t) => t.status == UploadTaskStatus.failed)
-          .length;
+          .toList();
+      final int failed = failedTasks.length;
 
       setState(() {
         _uploadingMedia = busy;
@@ -802,19 +837,21 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
         }
         if (!busy) {
           if (failed > 0 && completedUrls.isEmpty) {
-            _uploadError =
-                'Upload failed. Check your internet connection and file size (max 15MB).';
+            _uploadError = failedTasks.first.error?.isNotEmpty == true
+                ? failedTasks.first.error!
+                : 'Upload failed. Check your connection and file size (max 15MB).';
           } else if (failed > 0) {
             _notice =
-                'Uploaded ${completedUrls.length} file(s). $failed file(s) failed — retry from the queue.';
+                'Uploaded ${completedUrls.length} file(s). $failed failed — tap Retry below.';
           } else if (completedUrls.isNotEmpty) {
             _notice = 'Successfully uploaded ${completedUrls.length} file(s).';
           }
         }
       });
 
-      if (!busy) {
+      if (!busy && failed == 0) {
         queue.removeListener(handleQueueTick);
+        _queueListener = null;
         if (completedUrls.isNotEmpty) {
           unawaited(() async {
             try {
@@ -833,6 +870,11 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
       }
     }
 
+    if (_queueListener != null && _boundQueue != null) {
+      _boundQueue!.removeListener(_queueListener!);
+    }
+    _boundQueue = queue;
+    _queueListener = handleQueueTick;
     queue.addListener(handleQueueTick);
     handleQueueTick();
   }
@@ -972,9 +1014,15 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
 
     try {
       final IleApi api = context.read<IleApi>();
-      final Map<String, dynamic> item = _media[index];
-      final String? storageKey = item['storageKey']?.toString();
-      final String itemUrl = item['url']?.toString() ?? '';
+      final bool hasMediaRow = index < _media.length;
+      final String? storageKey =
+          hasMediaRow ? _media[index]['storageKey']?.toString() : null;
+      final String itemUrl = hasMediaRow
+          ? (_media[index]['url']?.toString() ?? '')
+          : (index < _imageUrls.length ? _imageUrls[index] : '');
+      if (itemUrl.isNotEmpty) {
+        _deletedUrls.add(itemUrl);
+      }
 
       // 1. Clean up storage if storageKey is available
       if (storageKey != null && storageKey.isNotEmpty) {
@@ -986,12 +1034,19 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
         } catch (_) {}
       }
 
-      // 2. Remove from media list
+      // 2. Remove from media & imageUrls lists safely
       final List<Map<String, dynamic>> updatedMedia =
-          List<Map<String, dynamic>>.from(_media)..removeAt(index);
+          List<Map<String, dynamic>>.from(_media);
+      if (hasMediaRow) {
+        updatedMedia.removeAt(index);
+      }
 
-      final List<String> remainingUrls =
-          updatedMedia.map((Map<String, dynamic> m) => m['url'].toString()).toList();
+      final List<String> remainingUrls = updatedMedia.isNotEmpty
+          ? updatedMedia
+              .map((Map<String, dynamic> m) => m['url']?.toString() ?? '')
+              .where((String u) => u.isNotEmpty)
+              .toList()
+          : List<String>.from(_imageUrls)..removeWhere((String u) => u == itemUrl);
 
       String? nextCover = _coverUrl;
       if (_coverUrl == itemUrl) {
@@ -1004,6 +1059,7 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
         if (nextCover != null) 'coverImage': nextCover,
       });
 
+      if (!mounted) return;
       setState(() {
         _media = updatedMedia;
         _imageUrls = remainingUrls;
@@ -1011,7 +1067,9 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
         _notice = 'Photo removed.';
       });
     } on ApiException catch (err) {
-      setState(() => _error = err.message);
+      if (mounted) setState(() => _error = err.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not remove photo. Please try again.');
     } finally {
       if (mounted) setState(() => _uploadingMedia = false);
     }
@@ -1104,6 +1162,18 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
       );
     }
 
+    if (_loadFailed) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: const HostChromeAppBar(title: 'Edit listing', showBack: true),
+        body: IleErrorState(
+          title: 'Could not load listing',
+          message: _error ?? 'Please check your connection and try again.',
+          onRetry: _checkKycAndLoad,
+        ),
+      );
+    }
+
     // KYC Enforcement Check:
     // If not verified and trying to create a new listing (not an edit of existing draft)
     if (_kycChecked && !_isKycApproved && !_isEdit) {
@@ -1116,19 +1186,13 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
         title: _isEdit ? 'Edit listing' : 'Create listing',
         showBack: true,
         showProfile: false,
-        actions: <Widget>[
-          if (_isEdit)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Center(
-                child: HostStatusChip(
-                  label: _status,
-                  kind: HostStatusChipKind.listing,
-                  tone: toneForPropertyStatus(_status),
-                ),
-              ),
-            ),
-        ],
+        statusPill: _isEdit
+            ? HostStatusChip(
+                label: _status,
+                kind: HostStatusChipKind.listing,
+                tone: toneForPropertyStatus(_status),
+              )
+            : null,
       ),
       body: Column(
         children: <Widget>[
@@ -1222,62 +1286,64 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
       backgroundColor: AppColors.background,
       appBar: const HostChromeAppBar(title: 'Create listing', showBack: true),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  color: AppColors.emeraldLight,
-                  shape: BoxShape.circle,
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                Container(
+                  width: 80,
+                  height: 80,
+                  decoration: BoxDecoration(
+                    color: AppColors.emeraldLight,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.verified_user_outlined,
+                    size: 40,
+                    color: AppColors.brandPrimary,
+                  ),
                 ),
-                child: const Icon(
-                  Icons.verified_user_outlined,
-                  size: 40,
-                  color: AppColors.brandPrimary,
+                const SizedBox(height: AppSpacing.lg),
+                Text(
+                  HostMessages.shellGateTitle,
+                  textAlign: TextAlign.center,
+                  style: AppTypography.screenTitle,
                 ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Text(
-                HostMessages.shellGateTitle,
-                textAlign: TextAlign.center,
-                style: AppTypography.screenTitle,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                _kycRestrictedBody(),
-                textAlign: TextAlign.center,
-                style: AppTypography.body.copyWith(color: AppColors.textMuted),
-              ),
-              const SizedBox(height: AppSpacing.xl),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  _kycRestrictedBody(),
+                  textAlign: TextAlign.center,
+                  style: AppTypography.body.copyWith(color: AppColors.textMuted),
+                ),
+                const SizedBox(height: AppSpacing.xl),
 
-              // Button 1: Explore Marketplace
-              IleButton(
-                label: 'Explore Marketplace',
-                leading: const Icon(Icons.explore_outlined, size: 18),
-                onPressed: () => context.push(AppRoutes.home),
-                variant: IleButtonVariant.secondary,
-                isExpanded: true,
-              ),
-              const SizedBox(height: AppSpacing.sm),
+                // Button 1: Explore Marketplace
+                IleButton(
+                  label: 'Explore Marketplace',
+                  leading: const Icon(Icons.explore_outlined, size: 18),
+                  onPressed: () => context.go(AppRoutes.explore),
+                  variant: IleButtonVariant.secondary,
+                  isExpanded: true,
+                ),
+                const SizedBox(height: AppSpacing.sm),
 
-              // Button 2: Check or complete verification (not a login redirect)
-              IleButton(
-                label: _kycRestrictedCtaLabel(),
-                leading: const Icon(Icons.shield_outlined, size: 18),
-                onPressed: () => context.push(AppRoutes.hostOnboarding),
-                isExpanded: true,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextButton(
-                onPressed: () => context.pop(),
-                child: const Text('Return to host dashboard'),
-              ),
-            ],
+                // Button 2: Check or complete verification (not a login redirect)
+                IleButton(
+                  label: _kycRestrictedCtaLabel(),
+                  leading: const Icon(Icons.shield_outlined, size: 18),
+                  onPressed: () => context.push(AppRoutes.hostOnboarding),
+                  isExpanded: true,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextButton(
+                  onPressed: () => context.pop(),
+                  child: const Text('Return to host dashboard'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -2204,12 +2270,27 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
                       child: Row(
                         children: <Widget>[
                           Expanded(
-                            child: Text(
+                            child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
                               '${t.fileName} · ${t.status.name}',
                               style: AppTypography.caption,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            if (t.status == UploadTaskStatus.failed &&
+                                (t.error?.isNotEmpty ?? false))
+                              Text(
+                                t.error!,
+                                style: AppTypography.caption.copyWith(
+                                  color: AppColors.criticalText,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
                           ),
                           if (t.status == UploadTaskStatus.failed)
                             TextButton(
@@ -2541,8 +2622,8 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
                 onPressed: _saving
                     ? null
                     : () async {
-                        await _saveDraft(advance: false);
-                        if (mounted) context.pop();
+                        final bool saved = await _saveDraft(advance: false);
+                        if (saved && mounted) context.pop(true);
                       },
                 child: const Text('Save draft & exit'),
               ),

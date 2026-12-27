@@ -146,10 +146,15 @@ class _HostReservationsScreenState extends State<HostReservationsScreen>
     setState(() => _busyId = id);
     try {
       await context.read<IleApi>().acceptHostBooking(id);
+      if (!mounted) return;
       setState(() => _notice = 'Accepted — guest can proceed to payment.');
       await _load();
     } on ApiException catch (err) {
-      setState(() => _notice = err.message);
+      if (mounted) setState(() => _notice = err.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _notice = 'Could not accept request. Please try again.');
+      }
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
@@ -180,10 +185,15 @@ class _HostReservationsScreenState extends State<HostReservationsScreen>
     setState(() => _busyId = id);
     try {
       await context.read<IleApi>().declineHostBooking(id);
+      if (!mounted) return;
       setState(() => _notice = 'Request declined.');
       await _load();
     } on ApiException catch (err) {
-      setState(() => _notice = err.message);
+      if (mounted) setState(() => _notice = err.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _notice = 'Could not decline request. Please try again.');
+      }
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
@@ -264,9 +274,6 @@ class _HostReservationsScreenState extends State<HostReservationsScreen>
                         ...rows.map((Map<String, dynamic> b) {
                           final String id = b['id']?.toString() ?? '';
                           final String status = _statusOf(b);
-                          final int secs = _remainingSeconds(
-                            b['hostResponseDeadlineAt']?.toString(),
-                          );
                           final bool busy = _busyId == id;
                           final int net =
                               (b['hostNetAmount'] as num?)?.toInt() ?? 0;
@@ -287,7 +294,14 @@ class _HostReservationsScreenState extends State<HostReservationsScreen>
                                     children: <Widget>[
                                       Expanded(
                                         child: Text(
-                                          '${b['guestFirstName']} ${b['guestLastName']} · ${b['referenceCode']}',
+                                          () {
+                                            final String gName =
+                                                '${b['guestFirstName'] ?? ''} ${b['guestLastName'] ?? ''}'.trim();
+                                            final String ref =
+                                                b['referenceCode']?.toString() ?? '';
+                                            final String label = gName.isEmpty ? 'Guest' : gName;
+                                            return ref.isEmpty ? label : '$label · $ref';
+                                          }(),
                                           style: AppTypography.bodyMedium,
                                         ),
                                       ),
@@ -299,7 +313,7 @@ class _HostReservationsScreenState extends State<HostReservationsScreen>
                                     ],
                                   ),
                                   Text(
-                                    '${b['checkInDate']} → ${b['checkOutDate']} · ${b['propertyTitle'] ?? ''}',
+                                    '${b['checkInDate'] ?? '—'} → ${b['checkOutDate'] ?? '—'} · ${b['propertyTitle'] ?? ''}',
                                     style: AppTypography.supporting,
                                   ),
                                   Text(
@@ -321,62 +335,62 @@ class _HostReservationsScreenState extends State<HostReservationsScreen>
                                         final int liveSecs = _remainingSeconds(
                                           b['hostResponseDeadlineAt']?.toString(),
                                         );
-                                        return Text(
-                                          liveSecs > 0
-                                              ? 'Respond in ${_formatRemaining(liveSecs)}'
-                                              : 'Deadline passed — this request will expire',
-                                          style: AppTypography.caption.copyWith(
-                                            color: liveSecs > 0
-                                                ? AppColors.warningText
-                                                : AppColors.criticalText,
-                                          ),
+                                        return Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: <Widget>[
+                                            Text(
+                                              liveSecs > 0
+                                                  ? 'Respond in ${_formatRemaining(liveSecs)}'
+                                                  : 'Deadline passed — this request will expire',
+                                              style: AppTypography.caption.copyWith(
+                                                color: liveSecs > 0
+                                                    ? AppColors.warningText
+                                                    : AppColors.criticalText,
+                                              ),
+                                            ),
+                                            const SizedBox(height: AppSpacing.sm),
+                                            if (liveSecs > 0)
+                                              Row(
+                                                children: <Widget>[
+                                                  Expanded(
+                                                    child: IleButton(
+                                                      label: 'Accept',
+                                                      onPressed: busy
+                                                          ? null
+                                                          : () => _accept(id),
+                                                      isLoading: busy,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: AppSpacing.sm),
+                                                  Expanded(
+                                                    child: IleButton(
+                                                      label: 'Decline',
+                                                      onPressed: busy
+                                                          ? null
+                                                          : () => _decline(id),
+                                                      variant: IleButtonVariant.secondary,
+                                                    ),
+                                                  ),
+                                                ],
+                                              )
+                                            else
+                                              Text(
+                                                'Response window expired',
+                                                style: AppTypography.caption.copyWith(
+                                                  color: AppColors.criticalText,
+                                                ),
+                                              ),
+                                          ],
                                         );
                                       },
                                     ),
-                                  const SizedBox(height: AppSpacing.sm),
-                                  if (status == 'PENDING_HOST')
-                                    secs > 0
-                                        ? Row(
-                                            children: <Widget>[
-                                              Expanded(
-                                                child: IleButton(
-                                                  label: 'Accept',
-                                                  onPressed:
-                                                      busy ? null : () => _accept(id),
-                                                  isLoading: busy,
-                                                ),
-                                              ),
-                                              const SizedBox(width: AppSpacing.sm),
-                                              Expanded(
-                                                child: IleButton(
-                                                  label: 'Decline',
-                                                  onPressed: busy
-                                                      ? null
-                                                      : () => _decline(id),
-                                                  variant: IleButtonVariant.secondary,
-                                                ),
-                                              ),
-                                            ],
-                                          )
-                                        : SizedBox(
-                                            width: double.infinity,
-                                            child: OutlinedButton.icon(
-                                              onPressed: _load,
-                                              icon: const Icon(Icons.refresh_rounded, size: 16),
-                                              label: const Text('Window expired · Refresh list'),
-                                              style: OutlinedButton.styleFrom(
-                                                foregroundColor: AppColors.criticalText,
-                                                side: const BorderSide(color: AppColors.border),
-                                              ),
-                                            ),
-                                          )
-                                  else
-                                    TextButton(
-                                      onPressed: () => context.push(
-                                        AppRoutes.hostReservationDetailPath(id),
-                                      ),
-                                      child: const Text('View stay details'),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  TextButton(
+                                    onPressed: () => context.push(
+                                      AppRoutes.hostReservationDetailPath(id),
                                     ),
+                                    child: const Text('View stay details'),
+                                  ),
                                 ],
                               ),
                             ),

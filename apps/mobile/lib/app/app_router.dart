@@ -90,12 +90,15 @@ GoRouter createAppRouter({SessionStore? sessionStore}) {
           loc == AppRoutes.welcome ||
           loc == AppRoutes.otp;
       final bool isHostRoute = loc.startsWith('/host');
+      final bool hasGuestTrackingToken = loc.startsWith('/bookings/status/') &&
+          (state.uri.queryParameters['token']?.isNotEmpty == true ||
+              state.uri.queryParameters['accessToken']?.isNotEmpty == true);
       // Shell tabs (/bookings, /inbox, /profile) render their own GuestSignInGate
       // cleanly without hijacking tab navigation. Sub-routes stay strictly protected.
       final bool isProtectedSubRoute =
           loc == AppRoutes.editProfile ||
           loc == AppRoutes.notificationPreferences ||
-          loc.startsWith('/bookings/status/');
+          (loc.startsWith('/bookings/status/') && !hasGuestTrackingToken);
 
       // Unauthenticated user trying to access protected host or account sub-routes
       if (!sessionStore.isAuthenticated &&
@@ -105,11 +108,21 @@ GoRouter createAppRouter({SessionStore? sessionStore}) {
 
       // Authenticated user landing on login, register, welcome, or otp: redirect based on authoritative role
       if (sessionStore.isAuthenticated && isAuthRoute) {
-        final String? returnTo = state.uri.queryParameters['returnTo'];
-        if (returnTo != null &&
-            returnTo.isNotEmpty &&
-            !returnTo.startsWith('/auth')) {
-          return returnTo;
+        final String? rawReturn =
+            state.uri.queryParameters['returnTo'] ??
+                NotificationRouter.pendingDestination;
+        NotificationRouter.clearPendingDestination();
+        if (rawReturn != null && rawReturn.isNotEmpty) {
+          final String pathOnly = Uri.tryParse(rawReturn)?.path ?? rawReturn;
+          final bool isAuthDest = pathOnly == AppRoutes.welcome ||
+              pathOnly == AppRoutes.splash ||
+              pathOnly.startsWith('/auth');
+          final bool isHostDest = pathOnly.startsWith('/host');
+          final bool allowed = !isAuthDest &&
+              (!isHostDest || sessionStore.isHost || sessionStore.isAdmin);
+          if (allowed) {
+            return rawReturn;
+          }
         }
         if (sessionStore.isHost) {
           return sessionStore.isOnboardingComplete
@@ -469,7 +482,11 @@ GoRouter createAppRouter({SessionStore? sessionStore}) {
             path: 'earnings/history',
             name: 'hostEarningsHistory',
             builder: (BuildContext context, GoRouterState state) {
-              return const HostEarningsHistoryScreen();
+              final Map<String, dynamic>? wallet =
+                  state.extra is Map<String, dynamic>
+                      ? state.extra as Map<String, dynamic>
+                      : null;
+              return HostEarningsHistoryScreen(initialWallet: wallet);
             },
           ),
           GoRoute(
@@ -477,34 +494,54 @@ GoRouter createAppRouter({SessionStore? sessionStore}) {
             name: 'hostWithdraw',
             builder: (BuildContext context, GoRouterState state) {
               final Map<String, dynamic>? extra =
-                  state.extra as Map<String, dynamic>?;
+                  state.extra is Map<String, dynamic>
+                      ? state.extra as Map<String, dynamic>
+                      : null;
               return HostWithdrawScreen(
-                available: extra?['available'] as int? ?? 0,
-                bank: extra?['bank'] as Map<String, dynamic>?,
+                available: (extra?['available'] as num?)?.toInt() ?? 0,
+                bank: extra?['bank'] is Map<String, dynamic>
+                    ? extra!['bank'] as Map<String, dynamic>
+                    : null,
               );
             },
           ),
           GoRoute(
             path: 'withdraw/confirm',
             name: 'hostWithdrawConfirm',
+            redirect: (BuildContext context, GoRouterState state) {
+              if (state.extra is! Map<String, dynamic>) {
+                return AppRoutes.hostDashboard;
+              }
+              return null;
+            },
             builder: (BuildContext context, GoRouterState state) {
               final Map<String, dynamic> extra =
                   state.extra as Map<String, dynamic>;
               return HostWithdrawConfirmScreen(
-                amount: extra['amount'] as int,
-                bank: extra['bank'] as Map<String, dynamic>,
+                amount: (extra['amount'] as num?)?.toInt() ?? 0,
+                bank: extra['bank'] is Map<String, dynamic>
+                    ? extra['bank'] as Map<String, dynamic>
+                    : <String, dynamic>{},
               );
             },
           ),
           GoRoute(
             path: 'withdraw/status',
             name: 'hostWithdrawStatus',
+            redirect: (BuildContext context, GoRouterState state) {
+              if (state.extra is! Map<String, dynamic>) {
+                return AppRoutes.hostDashboard;
+              }
+              return null;
+            },
             builder: (BuildContext context, GoRouterState state) {
               final Map<String, dynamic> extra =
                   state.extra as Map<String, dynamic>;
               return HostWithdrawStatusScreen(
-                result: extra['result'] as Map<String, dynamic>,
-                amount: extra['amount'] as int,
+                result: extra['result'] is Map<String, dynamic>
+                    ? extra['result'] as Map<String, dynamic>
+                    : <String, dynamic>{},
+                amount: (extra['amount'] as num?)?.toInt() ?? 0,
               );
             },
           ),

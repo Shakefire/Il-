@@ -44,7 +44,7 @@ class _HostWithdrawConfirmScreenState
                 amountNaira: widget.amount,
               );
       if (!mounted) return;
-      context.push(
+      context.pushReplacement(
         AppRoutes.hostWithdrawStatus,
         extra: <String, dynamic>{
           'result': result,

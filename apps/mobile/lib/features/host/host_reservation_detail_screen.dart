@@ -7,11 +7,13 @@ import '../../app/app_typography.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/ile_api.dart';
 import '../../core/utils/formatters.dart';
+import '../../shared/widgets/ile_button.dart';
 import '../../shared/widgets/ile_error_state.dart';
 import '../../shared/widgets/ile_loading_indicator.dart';
 import 'host_chrome.dart';
 
-/// Host stay view — read-only check-in status (guest owns confirm-check-in).
+/// Host reservation / stay detail view — supports responding to PENDING_HOST
+/// requests from push deep links as well as tracking confirmed check-in status.
 class HostReservationDetailScreen extends StatefulWidget {
   const HostReservationDetailScreen({
     super.key,
@@ -28,7 +30,9 @@ class HostReservationDetailScreen extends StatefulWidget {
 class _HostReservationDetailScreenState
     extends State<HostReservationDetailScreen> {
   bool _loading = true;
+  bool _submitting = false;
   String? _error;
+  String? _notice;
   Map<String, dynamic>? _booking;
 
   @override
@@ -70,12 +74,74 @@ class _HostReservationDetailScreenState
         _error = err.message;
         _loading = false;
       });
-    } catch (err) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = err.toString();
+        _error = 'We couldn\'t load this reservation right now. Please try again.';
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _acceptRequest() async {
+    setState(() {
+      _submitting = true;
+      _notice = null;
+    });
+    try {
+      await context.read<IleApi>().acceptHostBooking(widget.bookingId);
+      if (!mounted) return;
+      setState(() => _notice = 'Accepted — guest can proceed to payment.');
+      await _load();
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      setState(() => _notice = err.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _notice = 'Could not accept request right now. Please try again.');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _declineRequest() async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Decline booking request?'),
+        content: const Text(
+          'The guest will be notified that their request was declined and these dates will remain open.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep request'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Decline'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _submitting = true;
+      _notice = null;
+    });
+    try {
+      await context.read<IleApi>().declineHostBooking(widget.bookingId);
+      if (!mounted) return;
+      setState(() => _notice = 'Request declined.');
+      await _load();
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      setState(() => _notice = err.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _notice = 'Could not decline request right now. Please try again.');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
@@ -86,6 +152,8 @@ class _HostReservationDetailScreenState
         (b?['bookingStatus'] ?? b?['status'] ?? '').toString();
     final bool guestCheckedIn = b?['guestCheckInConfirmed'] == true ||
         b?['guestCheckInConfirmedAt'] != null;
+    final String guestName =
+        '${b?['guestFirstName'] ?? ''} ${b?['guestLastName'] ?? ''}'.trim();
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -123,8 +191,7 @@ class _HostReservationDetailScreenState
                     const SizedBox(height: AppSpacing.md),
                     _Row(
                       label: 'Guest',
-                      value:
-                          '${b?['guestFirstName'] ?? ''} ${b?['guestLastName'] ?? ''}',
+                      value: guestName.isEmpty ? 'Guest' : guestName,
                     ),
                     _Row(
                       label: 'Contact',
@@ -139,7 +206,7 @@ class _HostReservationDetailScreenState
                     _Row(
                       label: 'Dates',
                       value:
-                          '${b?['checkInDate']} → ${b?['checkOutDate']}',
+                          '${b?['checkInDate'] ?? '—'} → ${b?['checkOutDate'] ?? '—'}',
                     ),
                     _Row(
                       label: 'Guests',
@@ -150,6 +217,39 @@ class _HostReservationDetailScreenState
                       value:
                           '₦${IleFormatters.formatInteger((b?['hostNetAmount'] as num?)?.toInt() ?? 0)}',
                     ),
+                    if (_notice != null) ...<Widget>[
+                      const SizedBox(height: AppSpacing.md),
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.sm),
+                        decoration: BoxDecoration(
+                          color: AppColors.emeraldLight,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(_notice!, style: AppTypography.supporting),
+                      ),
+                    ],
+                    if (status.toUpperCase() == 'PENDING_HOST') ...<Widget>[
+                      const SizedBox(height: AppSpacing.lg),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: IleButton(
+                              label: 'Accept request',
+                              onPressed: _submitting ? null : _acceptRequest,
+                              isLoading: _submitting,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: IleButton(
+                              label: 'Decline',
+                              onPressed: _submitting ? null : _declineRequest,
+                              variant: IleButtonVariant.secondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.lg),
                     Text('Check-in', style: AppTypography.sectionHeading),
                     const SizedBox(height: AppSpacing.sm),

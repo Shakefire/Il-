@@ -106,6 +106,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         title: AppStrings.resetTitle,
         backgroundColor: AppColors.background,
         foregroundColor: AppColors.foreground,
+        automaticallyImplyLeading: false,
+        leading: const IleCircularBackButton(fallbackLocation: AppRoutes.login),
       ),
       body: SafeArea(
         child: SingleChildScrollView(

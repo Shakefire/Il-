@@ -207,6 +207,10 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
       }
     } catch (err) {
       if (!mounted) return;
+      if (silent && _booking != null) {
+        // Never wipe an active booking view on a transient background polling hiccup.
+        return;
+      }
       setState(() {
         _error = GuestFlowError.from(err, surface: 'generic');
         _isLoading = false;
@@ -333,7 +337,10 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
     if (booking == null) return;
     try {
       final Map<String, dynamic> stay =
-          await context.read<IleApi>().getStayDetails(booking.id);
+          await context.read<IleApi>().getStayDetails(
+                booking.id,
+                accessToken: _accessToken ?? booking.accessToken,
+              );
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,

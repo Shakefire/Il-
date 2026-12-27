@@ -8,7 +8,6 @@ import '../../app/app_typography.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/ile_api.dart';
 import '../../core/constants/app_routes.dart';
-import '../../core/push/push_messaging_service.dart';
 import '../../core/state/session_store.dart';
 import '../../shared/widgets/ile_button.dart';
 import '../../shared/widgets/ile_error_state.dart';
@@ -98,15 +97,10 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
     setState(() => _isLoggingOut = true);
 
     try {
-      final PushMessagingService push = context.read<PushMessagingService>();
       final SessionStore session = context.read<SessionStore>();
-
-      try {
-        await push.clearOnLogout();
-      } catch (_) {
-        // Best-effort push token revoke
-      }
-
+      // Navigate away from protected /host/* before clearing session state so
+      // GoRouter.redirect never intercepts with /auth/login?returnTo=/host/profile.
+      context.go(AppRoutes.welcome);
       await session.logout();
 
       if (!mounted) return;
@@ -117,8 +111,6 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-
-      context.go(AppRoutes.welcome);
     } catch (_) {
       if (!mounted) return;
       setState(() => _isLoggingOut = false);

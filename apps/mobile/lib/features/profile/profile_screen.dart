@@ -27,11 +27,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isLoading = true;
   Map<String, dynamic>? _user;
   GuestFlowError? _loadError;
+  bool? _lastAuthed;
+  String? _lastUserId;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final SessionStore? session = context.watch<SessionStore?>();
+    if (session == null) return;
+    final bool authed = session.isAuthenticated;
+    final String? uid = session.currentUser?.id;
+    if (_lastAuthed != null && (_lastAuthed != authed || _lastUserId != uid)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
+    }
+    _lastAuthed = authed;
+    _lastUserId = uid;
   }
 
   Future<void> _load() async {

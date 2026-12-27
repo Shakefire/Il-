@@ -84,8 +84,10 @@ class _IleAppState extends State<IleApp> {
     _inboxStore.setAuthenticated(authed);
     if (authed && !_wasAuthenticated) {
       _pushMessaging.syncAfterLogin();
+      _wishlistStore.load();
     } else if (!authed && _wasAuthenticated) {
       _pushMessaging.clearOnLogout();
+      _wishlistStore.load();
     }
     _wasAuthenticated = authed;
 

@@ -14,6 +14,7 @@ import '../../core/state/search_session.dart';
 import '../../core/state/wishlist_store.dart';
 import '../../core/state/notification_inbox_store.dart';
 import '../../core/utils/stay_display.dart';
+import '../../shared/widgets/editorial_chrome.dart';
 import '../../shared/widgets/ile_empty_state.dart';
 import '../../shared/widgets/ile_error_state.dart';
 import '../../shared/widgets/skeleton/property_card_skeleton.dart';
@@ -399,11 +400,13 @@ class _ExploreScreenState extends State<ExploreScreen>
               // LISTING FEED / EMPTY / ERROR / LOADING
               if (_isLoading)
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(
+                  padding: EdgeInsets.fromLTRB(
                     AppSpacing.screenHorizontal,
                     AppSpacing.md,
                     AppSpacing.screenHorizontal,
-                    AppSpacing.exploreFeedBottom,
+                    EditorialLayout.dockClearance(context) +
+                        AppSpacing.mapPillHeight +
+                        32,
                   ),
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate(
@@ -437,11 +440,13 @@ class _ExploreScreenState extends State<ExploreScreen>
                 )
               else
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(
+                  padding: EdgeInsets.fromLTRB(
                     AppSpacing.screenHorizontal,
                     0,
                     AppSpacing.screenHorizontal,
-                    AppSpacing.exploreFeedBottom,
+                    EditorialLayout.dockClearance(context) +
+                        AppSpacing.mapPillHeight +
+                        32,
                   ),
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate(
@@ -635,9 +640,8 @@ class _BookingHeaderDelegate extends SliverPersistentHeaderDelegate {
                           right: 4,
                           top: 4,
                           child: Container(
-                            constraints: const BoxConstraints(minWidth: 16),
-                            height: 16,
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                             decoration: BoxDecoration(
                               color: const Color(0xFFD4AF37),
                               borderRadius: BorderRadius.circular(999),
@@ -648,6 +652,7 @@ class _BookingHeaderDelegate extends SliverPersistentHeaderDelegate {
                               style: const TextStyle(
                                 color: Color(0xFF141917),
                                 fontSize: 12,
+                                height: 1.1,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -768,8 +773,8 @@ class _ApartmentTypePill extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          constraints: const BoxConstraints(minHeight: 38),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             color: isSelected
                 ? Colors.white.withValues(alpha: 0.18)
@@ -1199,12 +1204,18 @@ class _DestinationSearchSheetState extends State<_DestinationSearchSheet> {
           item.stateCountry.toLowerCase().contains(query);
     }).toList();
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.75,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+    final double kbInset = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: kbInset),
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.85,
+        ),
+        height: MediaQuery.of(context).size.height * 0.7,
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1327,6 +1338,7 @@ class _DestinationSearchSheetState extends State<_DestinationSearchSheet> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -1522,7 +1534,12 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
 
           // Sticky Bottom Confirmation Bar
           Container(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              12,
+              20,
+              16 + MediaQuery.paddingOf(context).bottom,
+            ),
             decoration: const BoxDecoration(
               color: Colors.white,
               border: Border(top: BorderSide(color: Color(0xFFEFECE6))),
@@ -1566,7 +1583,10 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
                 ),
                 const SizedBox(width: 8),
                 ElevatedButton(
-                  onPressed: _startDate != null && _endDate != null ? _submitDates : null,
+                  onPressed: (_tabController.index == 1 ||
+                          (_startDate != null && _endDate != null))
+                      ? _submitDates
+                      : null,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0B5D45),
                     foregroundColor: Colors.white,
@@ -1581,7 +1601,10 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
                     ),
                   ),
                   child: Text(
-                    _startDate != null && _endDate != null ? 'Confirm Dates' : 'Select dates',
+                    (_tabController.index == 1 ||
+                            (_startDate != null && _endDate != null))
+                        ? 'Confirm Dates'
+                        : 'Select dates',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -1615,12 +1638,21 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
         ),
         const SizedBox(height: 12),
 
-        // Next 3 Months
-        _buildMonthCalendar(DateTime(2026, 11, 1)),
-        const SizedBox(height: 16),
-        _buildMonthCalendar(DateTime(2026, 12, 1)),
-        const SizedBox(height: 16),
-        _buildMonthCalendar(DateTime(2027, 1, 1)),
+        // Next 3 Months dynamically from today
+        Builder(
+          builder: (BuildContext context) {
+            final DateTime now = DateTime.now();
+            return Column(
+              children: <Widget>[
+                _buildMonthCalendar(DateTime(now.year, now.month, 1)),
+                const SizedBox(height: 16),
+                _buildMonthCalendar(DateTime(now.year, now.month + 1, 1)),
+                const SizedBox(height: 16),
+                _buildMonthCalendar(DateTime(now.year, now.month + 2, 1)),
+              ],
+            );
+          },
+        ),
 
         // Flexible date options pills
         const SizedBox(height: 16),
@@ -1700,24 +1732,30 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
             }
             final int dayNum = index - (firstWeekday - 2);
             final DateTime current = DateTime(month.year, month.month, dayNum);
+            final DateTime now = DateTime.now();
+            final DateTime today = DateTime(now.year, now.month, now.day);
+            final bool isPast = current.isBefore(today);
 
-            final bool isStart = _startDate != null &&
+            final bool isStart = !isPast &&
+                _startDate != null &&
                 _startDate!.year == current.year &&
                 _startDate!.month == current.month &&
                 _startDate!.day == current.day;
 
-            final bool isEnd = _endDate != null &&
+            final bool isEnd = !isPast &&
+                _endDate != null &&
                 _endDate!.year == current.year &&
                 _endDate!.month == current.month &&
                 _endDate!.day == current.day;
 
-            final bool isInRange = _startDate != null &&
+            final bool isInRange = !isPast &&
+                _startDate != null &&
                 _endDate != null &&
                 current.isAfter(_startDate!) &&
                 current.isBefore(_endDate!);
 
             return InkWell(
-              onTap: () => _onDayTap(current),
+              onTap: isPast ? null : () => _onDayTap(current),
               borderRadius: BorderRadius.circular(20),
               child: Container(
                 alignment: Alignment.center,
@@ -1736,11 +1774,13 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
                     fontWeight: isStart || isEnd || isInRange
                         ? FontWeight.w700
                         : FontWeight.w500,
-                    color: isStart || isEnd
-                        ? Colors.white
-                        : isInRange
-                            ? const Color(0xFF0B5D45)
-                            : const Color(0xFF141917),
+                    color: isPast
+                        ? const Color(0xFFB5B2AA)
+                        : isStart || isEnd
+                            ? Colors.white
+                            : isInRange
+                                ? const Color(0xFF0B5D45)
+                                : const Color(0xFF141917),
                   ),
                 ),
               ),

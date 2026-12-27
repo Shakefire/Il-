@@ -176,6 +176,8 @@ class _HostShellScreenState extends State<HostShellScreen> {
       );
     }
     if (!_isHost) {
+      final SessionStore? session = context.watch<SessionStore?>();
+      final bool isInReview = session?.hostProfile?.isInReview == true;
       return Scaffold(
         backgroundColor: EditorialColors.background,
         body: SafeArea(
@@ -187,12 +189,24 @@ class _HostShellScreenState extends State<HostShellScreen> {
               ),
               Expanded(
                 child: IleEmptyState(
-                  title: 'Start hosting with Ilé',
-                  message:
-                      'Complete a quick host setup to list your property, manage bookings and receive payouts.',
-                  icon: Icons.home_work_outlined,
-                  actionLabel: 'List your property',
-                  onAction: () => context.push(AppRoutes.hostOnboarding),
+                  title: isInReview
+                      ? 'Application under review'
+                      : 'Start hosting with Ilé',
+                  message: isInReview
+                      ? 'Our team is reviewing your host details. You can check your application progress anytime.'
+                      : 'Complete a quick host setup to list your property, manage bookings and receive payouts.',
+                  icon: isInReview
+                      ? Icons.hourglass_top_rounded
+                      : Icons.home_work_outlined,
+                  actionLabel: isInReview
+                      ? 'Check application status'
+                      : 'List your property',
+                  onAction: () async {
+                    await context.push(AppRoutes.hostOnboarding);
+                    if (mounted) {
+                      await _gate();
+                    }
+                  },
                 ),
               ),
             ],
@@ -238,21 +252,28 @@ class _HostShellScreenState extends State<HostShellScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(
                     minHeight: AppSpacing.dockHeight,
-                    maxHeight: AppSpacing.dockHeight + 16,
                   ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: List<Widget>.generate(_items.length, (int i) {
-                      final _HostDockItem item = _items[i];
-                      final bool active = _index == i;
-                      return Expanded(
-                        child: _HostDockButton(
-                          item: item,
-                          active: active,
-                          onTap: () => _switchTab(i),
-                        ),
-                      );
-                    }),
+                  child: MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      textScaler: MediaQuery.textScalerOf(context).clamp(
+                        minScaleFactor: 0.9,
+                        maxScaleFactor: 1.2,
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: List<Widget>.generate(_items.length, (int i) {
+                        final _HostDockItem item = _items[i];
+                        final bool active = _index == i;
+                        return Expanded(
+                          child: _HostDockButton(
+                            item: item,
+                            active: active,
+                            onTap: () => _switchTab(i),
+                          ),
+                        );
+                      }),
+                    ),
                   ),
                 ),
               ),

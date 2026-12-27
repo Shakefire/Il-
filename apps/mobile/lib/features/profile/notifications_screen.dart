@@ -49,11 +49,29 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   String _filter = 'all';
   List<Map<String, dynamic>> _items = <Map<String, dynamic>>[];
   int _unread = 0;
+  bool? _lastAuthed;
+  String? _lastUserId;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final SessionStore? session = context.watch<SessionStore?>();
+    if (session == null) return;
+    final bool authed = session.isAuthenticated;
+    final String? uid = session.currentUser?.id;
+    if (_lastAuthed != null && (_lastAuthed != authed || _lastUserId != uid)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
+    }
+    _lastAuthed = authed;
+    _lastUserId = uid;
   }
 
   Future<void> _handleEnablePush() async {
@@ -137,14 +155,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (!mounted) return;
     final bool authed = context.read<SessionStore?>()?.isAuthenticated ?? true;
     final String? deepLink = item['deepLink'] as String?;
-    if (deepLink != null && deepLink.isNotEmpty) {
+    final String? entityId = item['entityId']?.toString();
+    final String? eventType = item['eventType']?.toString();
+    if ((deepLink != null && deepLink.isNotEmpty) ||
+        (entityId != null && entityId.isNotEmpty) ||
+        (eventType != null && eventType.isNotEmpty)) {
       NotificationRouter.navigate(
         context: context,
         isAuthenticated: authed,
         deepLink: deepLink,
         entityType: item['entityType'] as String?,
-        entityId: item['entityId'] as String?,
-        eventType: item['eventType'] as String?,
+        entityId: entityId,
+        eventType: eventType,
+        data: item,
       );
       return;
     }

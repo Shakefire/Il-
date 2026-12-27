@@ -34,8 +34,8 @@ abstract final class AppColors {
 
   // Text
   static const Color foreground = Color(0xFF171717);
-  static const Color foregroundSecondary = Color(0xFF6B6B67);
-  static const Color foregroundMuted = Color(0xFF8B8B86);
+  static const Color foregroundSecondary = Color(0xFF5A5A56);
+  static const Color foregroundMuted = Color(0xFF63635E);
   static const Color textMain = Color(0xFF111827);
   static const Color textMuted = Color(0xFF4B5563);
   static const Color placeholder = Color(0xFF9CA3AF);
@@ -129,8 +129,8 @@ abstract final class AuthColors {
   /// Text color inside input fields (slate-800).
   static const Color inputText = Color(0xFF1E293B);
 
-  /// Placeholder text inside input fields (slate-400).
-  static const Color inputHint = Color(0xFF94A3B8);
+  /// Placeholder text inside input fields (slate-500 for >=4.5:1 AA contrast).
+  static const Color inputHint = Color(0xFF64748B);
 
   /// Thin border color for social buttons and dividers (gray-200 / slate-200).
   static const Color borderLight = Color(0xFFE2E8F0);

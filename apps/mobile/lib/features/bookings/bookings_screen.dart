@@ -13,6 +13,7 @@ import '../../core/guest_flow_errors.dart';
 import '../../core/api/ile_api.dart';
 import '../../core/constants/app_routes.dart';
 import '../../core/models/booking.dart';
+import '../../core/state/session_store.dart';
 import '../../shared/widgets/editorial_chrome.dart';
 import '../../shared/widgets/ile_empty_state.dart';
 import '../../shared/widgets/ile_error_state.dart';
@@ -40,11 +41,29 @@ class _BookingsScreenState extends State<BookingsScreen> {
   bool _didPickInitialTab = false;
   GuestFlowError? _error;
   List<IleBooking> _bookings = <IleBooking>[];
+  bool? _lastAuthed;
+  String? _lastUserId;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final SessionStore? session = context.watch<SessionStore?>();
+    if (session == null) return;
+    final bool authed = session.isAuthenticated;
+    final String? uid = session.currentUser?.id;
+    if (_lastAuthed != null && (_lastAuthed != authed || _lastUserId != uid)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
+    }
+    _lastAuthed = authed;
+    _lastUserId = uid;
   }
 
   Future<void> _load() async {

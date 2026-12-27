@@ -182,7 +182,7 @@ class _DateGuestPickerScreenState extends State<DateGuestPickerScreen> {
           Positioned(
             left: 16,
             right: 16,
-            bottom: 24,
+            bottom: 92 + MediaQuery.paddingOf(context).bottom,
             child: Material(
               color: const Color(0xFF0B5D45),
               borderRadius: BorderRadius.circular(12),

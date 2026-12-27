@@ -53,6 +53,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     _countdownTimer?.cancel();
     setState(() => _secondsRemaining = AppStrings.otpResendSeconds);
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       if (_secondsRemaining <= 1) {
         timer.cancel();
         setState(() => _secondsRemaining = 0);

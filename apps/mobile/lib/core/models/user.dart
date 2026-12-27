@@ -26,7 +26,9 @@ class UserProfile {
 
   bool get isApproved => verificationStatus == 'APPROVED' || isVerified;
   bool get isInReview =>
-      verificationStatus == 'SUBMITTED' || verificationStatus == 'IN_REVIEW';
+      verificationStatus == 'SUBMITTED' ||
+      verificationStatus == 'IN_REVIEW' ||
+      verificationStatus == 'UNDER_REVIEW';
   bool get isRejected => verificationStatus == 'REJECTED';
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {

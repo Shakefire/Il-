@@ -190,7 +190,7 @@ class _HostNotificationsScreenState extends State<HostNotificationsScreen>
       unawaited(inbox.markRead(id));
     }
 
-    // Resolve and navigate
+    // Resolve and navigate inside host context
     NotificationRouter.navigate(
       context: context,
       isAuthenticated: true,
@@ -199,6 +199,7 @@ class _HostNotificationsScreenState extends State<HostNotificationsScreen>
       entityId: n['entityId']?.toString(),
       eventType: n['eventType']?.toString(),
       data: n,
+      isHostContext: true,
     );
   }
 

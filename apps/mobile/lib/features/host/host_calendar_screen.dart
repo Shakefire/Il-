@@ -154,6 +154,11 @@ class _HostCalendarScreenState extends State<HostCalendarScreen> {
   }
 
   void _handleDayTap(DateTime day) {
+    final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    if (DateTime(day.year, day.month, day.day).isBefore(today)) {
+      return;
+    }
     final Map<String, dynamic>? block = _findBlockForDay(day);
 
     if (block != null) {
@@ -194,8 +199,9 @@ class _HostCalendarScreenState extends State<HostCalendarScreen> {
     if (id == null || _rangeStart == null) return;
 
     final DateTime start = _rangeStart!;
-    final DateTime end =
-        _rangeEnd ?? start.add(const Duration(days: 1));
+    final DateTime inclusiveEnd = _rangeEnd ?? start;
+    // Backend stores endDate as an exclusive checkout boundary.
+    final DateTime exclusiveEnd = inclusiveEnd.add(const Duration(days: 1));
 
     setState(() {
       _blocking = true;
@@ -207,12 +213,14 @@ class _HostCalendarScreenState extends State<HostCalendarScreen> {
       await context.read<IleApi>().blockHostPropertyDates(
             propertyId: id,
             startDate: _ymd(start),
-            endDate: _ymd(end),
+            endDate: _ymd(exclusiveEnd),
           );
 
       if (!mounted) return;
       setState(() {
-        _notice = 'Dates ${_ymd(start)} → ${_ymd(end)} successfully blocked.';
+        _notice = _rangeEnd == null
+            ? 'Date ${_ymd(start)} blocked.'
+            : 'Dates ${_ymd(start)} → ${_ymd(inclusiveEnd)} successfully blocked.';
         _rangeStart = null;
         _rangeEnd = null;
       });
@@ -231,9 +239,11 @@ class _HostCalendarScreenState extends State<HostCalendarScreen> {
       } else {
         setState(() => _conflictError = err.message);
       }
-    } catch (err) {
+    } catch (_) {
       if (!mounted) return;
-      setState(() => _conflictError = err.toString());
+      setState(() {
+        _conflictError = 'We couldn\'t block those dates right now. Please try again.';
+      });
     } finally {
       if (mounted) setState(() => _blocking = false);
     }
@@ -390,11 +400,23 @@ class _HostCalendarScreenState extends State<HostCalendarScreen> {
                   onRetry: _bootstrap,
                 )
               : _properties.isEmpty
-                  ? const IleEmptyState(
-                      title: 'No properties yet',
-                      message:
-                          'Create and save a listing draft first before managing availability.',
-                      icon: Icons.calendar_month_outlined,
+                  ? RefreshIndicator(
+                      onRefresh: _bootstrap,
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.screenHorizontal,
+                          vertical: 80,
+                        ),
+                        children: const <Widget>[
+                          IleEmptyState(
+                            title: 'No properties yet',
+                            message:
+                                'Create and save a listing draft first before managing availability.',
+                            icon: Icons.calendar_month_outlined,
+                          ),
+                        ],
+                      ),
                     )
                   : RefreshIndicator(
                       onRefresh: () async {
@@ -566,6 +588,8 @@ class _HostCalendarScreenState extends State<HostCalendarScreen> {
           TextButton(
             onPressed: () => setState(() {
               _month = DateTime(DateTime.now().year, DateTime.now().month);
+              _rangeStart = null;
+              _rangeEnd = null;
             }),
             child: const Text('Today'),
           ),
@@ -761,9 +785,8 @@ class _HostCalendarScreenState extends State<HostCalendarScreen> {
 
   Widget _buildSelectionBox() {
     final DateTime start = _rangeStart!;
-    final DateTime end =
-        _rangeEnd ?? start.add(const Duration(days: 1));
-    final int nights = end.difference(start).inDays;
+    final DateTime end = _rangeEnd ?? start;
+    final int nights = _rangeEnd == null ? 1 : end.difference(start).inDays + 1;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -840,7 +863,12 @@ class _HostCalendarScreenState extends State<HostCalendarScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              Text('Active blocks & stays', style: AppTypography.sectionHeading),
+              Expanded(
+                child: Text(
+                  'Active blocks & stays',
+                  style: AppTypography.sectionHeading,
+                ),
+              ),
               Text(
                 '${_blocks.length} recorded',
                 style: AppTypography.caption.copyWith(color: AppColors.textMuted),

@@ -93,6 +93,8 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
   int _bedrooms = 2;
   int _bathrooms = 2;
   int _nightlyRate = 65000;
+  final TextEditingController _nightlyRateCtrl =
+      TextEditingController(text: '65000');
   String _powerType = 'Solar + Inverter with Generator Backup';
   bool _commitPower = true;
   bool _commitSecurity = true;
@@ -116,8 +118,36 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
 
   static const Map<String, List<String>> _cityNeighborhoods = <String, List<String>>{
     'Abuja': <String>['Maitama', 'Wuse 2', 'Jabi', 'Gwarinpa', 'Asokoro', 'Guzape', 'Central Area'],
-    'Lagos': <String>['Ikoyi', 'Victoria Island', 'Lekki Phase 1', 'Ikeja GRA', 'Banana Island', 'Epe'],
+    'Lagos': <String>['Ikoyi', 'Victoria Island', 'Lekki Phase 1', 'Ikeja GRA', 'Banana Island', 'Yaba'],
+    'Port Harcourt': <String>['Old GRA', 'New GRA', 'Peter Odili Road', 'Rumuomasi'],
+    'Ibadan': <String>['Bodija', 'Jericho GRA', 'Oluyole Estate', 'Akobo'],
+    'Enugu': <String>['Independence Layout', 'New Haven', 'GRA Enugu'],
+    'Calabar': <String>['State Housing Estate', 'Ekorinim', 'Diamond Hill'],
+    'Kaduna': <String>['Barnawa', 'Malali GRA', 'Ungwan Rimi'],
   };
+
+  static const List<String> _idTypes = <String>[
+    'nin',
+    'drivers_license',
+    'passport',
+    'voters_card',
+  ];
+
+  static const List<String> _authorityDocTypes = <String>[
+    'deed_of_ownership',
+    'utility_bill',
+    'management_agreement',
+    'tenancy_agreement',
+    'cac_document',
+  ];
+
+  static const List<String> _stage5PropertyTypes = <String>[
+    'Apartment',
+    'Serviced Apartment',
+    'House / Duplex',
+    'Studio',
+    'Villa',
+  ];
 
   @override
   void initState() {
@@ -139,6 +169,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
     _idNumberCtrl.dispose();
     _bankAccountCtrl.dispose();
     _propertyTitleCtrl.dispose();
+    _nightlyRateCtrl.dispose();
     super.dispose();
   }
 
@@ -185,17 +216,25 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
 
         _dobCtrl.text = profile['dateOfBirth']?.toString() ?? '';
         _addressCtrl.text = profile['residentialAddress']?.toString() ?? '';
-        _operatingCity = profile['operatingCity']?.toString() ?? 'Abuja';
+        final String rawCity = profile['operatingCity']?.toString().trim() ?? 'Abuja';
+        _operatingCity = _cities.firstWhere(
+          (String c) => c.toLowerCase() == rawCity.toLowerCase(),
+          orElse: () => 'Abuja',
+        );
         _operatingAreasCtrl.text = profile['operatingAreas']?.toString() ?? '';
         _bioCtrl.text = profile['bio']?.toString() ?? '';
 
-        _idType = profile['idType']?.toString().toLowerCase() ?? 'nin';
+        final String rawIdType = profile['idType']?.toString().trim().toLowerCase() ?? 'nin';
+        _idType = _idTypes.contains(rawIdType) ? rawIdType : 'nin';
         _idNumberCtrl.text = profile['idNumber']?.toString() ?? '';
         _idFrontUrl = profile['identityDocumentUrl']?.toString();
         _idBackUrl = profile['idDocumentBackUrl']?.toString();
         _selfieUrl = profile['selfieUrl']?.toString();
 
-        _authorityDocType = profile['authorityDocType']?.toString() ?? 'deed_of_ownership';
+        final String rawAuthType =
+            profile['authorityDocType']?.toString().trim().toLowerCase() ?? 'deed_of_ownership';
+        _authorityDocType =
+            _authorityDocTypes.contains(rawAuthType) ? rawAuthType : 'deed_of_ownership';
         _authorityDocUrl = profile['authorityDocUrl']?.toString();
         _bankName = profile['bankName']?.toString();
         _bankCode = profile['bankCode']?.toString();
@@ -207,11 +246,17 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
             final dynamic parsed = jsonDecode(profile['propertyDraftData'].toString());
             if (parsed is Map) {
               _propertyTitleCtrl.text = parsed['propertyTitle']?.toString() ?? '';
-              if (parsed['propertyType'] != null) _propertyType = parsed['propertyType'].toString();
+              if (parsed['propertyType'] != null) {
+                final String pt = parsed['propertyType'].toString();
+                _propertyType = _stage5PropertyTypes.contains(pt) ? pt : 'Apartment';
+              }
               if (parsed['neighborhood'] != null) _neighborhood = parsed['neighborhood'].toString();
               if (parsed['bedrooms'] != null) _bedrooms = (parsed['bedrooms'] as num).toInt();
               if (parsed['bathrooms'] != null) _bathrooms = (parsed['bathrooms'] as num).toInt();
-              if (parsed['nightlyRate'] != null) _nightlyRate = (parsed['nightlyRate'] as num).toInt();
+              if (parsed['nightlyRate'] != null) {
+                _nightlyRate = (parsed['nightlyRate'] as num).toInt();
+                _nightlyRateCtrl.text = _nightlyRate.toString();
+              }
               if (parsed['powerType'] != null) _powerType = parsed['powerType'].toString();
             }
           } catch (_) {}
@@ -243,10 +288,10 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
         _error = err.message;
         _loading = false;
       });
-    } catch (err) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = err.toString();
+        _error = 'We couldn\'t load your host verification status. Please try again.';
         _loading = false;
       });
     }
@@ -316,7 +361,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
           );
 
       final String? url = res['url']?.toString();
-      if (url != null && mounted) {
+      if (url != null && url.isNotEmpty && mounted) {
         setState(() {
           if (field == 'idFront') _idFrontUrl = url;
           if (field == 'idBack') _idBackUrl = url;
@@ -324,11 +369,15 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
           if (field == 'authority') _authorityDocUrl = url;
           _notice = 'File uploaded successfully.';
         });
+      } else if (mounted) {
+        setState(() => _error = 'Upload did not return a file URL. Please try again.');
       }
     } on ApiException catch (err) {
-      setState(() => _error = err.message);
-    } catch (err) {
-      setState(() => _error = err.toString());
+      if (mounted) setState(() => _error = err.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Document upload failed. Please check your connection and try again.');
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -699,9 +748,11 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
           break;
       }
     } on ApiException catch (err) {
-      setState(() => _error = err.message);
-    } catch (err) {
-      setState(() => _error = err.toString());
+      if (mounted) setState(() => _error = err.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not save your verification details. Please try again.');
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -717,7 +768,8 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
   Widget build(BuildContext context) {
     final bool approved = _verificationStatus == 'APPROVED';
     final bool underReview = _verificationStatus == 'UNDER_REVIEW' || _isSubmitted;
-    final bool isRejected = _verificationStatus == 'REJECTED';
+    final bool isRejected =
+        _verificationStatus == 'REJECTED' || _verificationStatus == 'NEEDS_MORE_INFO';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -1183,7 +1235,9 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
         const SizedBox(height: AppSpacing.md),
 
         DropdownButtonFormField<String>(
-          initialValue: _operatingCity,
+          key: ValueKey<String>('city_$_operatingCity'),
+          initialValue: _cities.contains(_operatingCity) ? _operatingCity : _cities.first,
+          isExpanded: true,
           decoration: const InputDecoration(labelText: 'Primary Operating City *'),
           items: _cities
               .map((String c) => DropdownMenuItem<String>(value: c, child: Text(c)))
@@ -1262,7 +1316,8 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
         const SizedBox(height: AppSpacing.lg),
 
         DropdownButtonFormField<String>(
-          initialValue: _idType,
+          initialValue: _idTypes.contains(_idType) ? _idType : 'nin',
+          isExpanded: true,
           decoration: const InputDecoration(labelText: 'Government ID Type *'),
           items: const <DropdownMenuItem<String>>[
             DropdownMenuItem(value: 'nin', child: Text('National Identification Number (NIN)')),
@@ -1453,7 +1508,10 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
         const SizedBox(height: AppSpacing.lg),
 
         DropdownButtonFormField<String>(
-          initialValue: _authorityDocType,
+          initialValue: _authorityDocTypes.contains(_authorityDocType)
+              ? _authorityDocType
+              : 'deed_of_ownership',
+          isExpanded: true,
           decoration: const InputDecoration(labelText: 'Authority Credential Type *'),
           items: const <DropdownMenuItem<String>>[
             DropdownMenuItem(
@@ -1673,21 +1731,21 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
         const SizedBox(height: AppSpacing.md),
 
         DropdownButtonFormField<String>(
-          initialValue: _propertyType,
+          initialValue: _stage5PropertyTypes.contains(_propertyType)
+              ? _propertyType
+              : 'Apartment',
+          isExpanded: true,
           decoration: const InputDecoration(labelText: 'Property Type *'),
-          items: const <String>[
-            'Apartment',
-            'Serviced Apartment',
-            'House / Duplex',
-            'Studio',
-            'Villa',
-          ].map((String t) => DropdownMenuItem<String>(value: t, child: Text(t))).toList(),
+          items: _stage5PropertyTypes
+              .map((String t) => DropdownMenuItem<String>(value: t, child: Text(t)))
+              .toList(),
           onChanged: (String? val) => setState(() => _propertyType = val ?? 'Apartment'),
         ),
         const SizedBox(height: AppSpacing.md),
 
         DropdownButtonFormField<String>(
           initialValue: neighborhoods.contains(_neighborhood) ? _neighborhood : neighborhoods.first,
+          isExpanded: true,
           decoration: const InputDecoration(labelText: 'Neighborhood / District *'),
           items: neighborhoods
               .map((String nh) => DropdownMenuItem<String>(value: nh, child: Text(nh)))
@@ -1724,7 +1782,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
             prefixText: '₦ ',
             hintText: '65,000',
           ),
-          controller: TextEditingController(text: _nightlyRate.toString()),
+          controller: _nightlyRateCtrl,
           onChanged: (String v) {
             final int? val = int.tryParse(v);
             if (val != null) _nightlyRate = val;
@@ -1992,7 +2050,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
               const SizedBox(height: AppSpacing.xl),
               IleButton(
                 label: 'Explore Marketplace',
-                onPressed: () => context.push(AppRoutes.home),
+                onPressed: () => context.go(AppRoutes.explore),
                 isExpanded: true,
               ),
               const SizedBox(height: AppSpacing.sm),

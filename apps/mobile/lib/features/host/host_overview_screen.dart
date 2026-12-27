@@ -9,6 +9,7 @@ import '../../core/api/ile_api.dart';
 import '../../core/constants/app_routes.dart';
 import '../../core/host_messages.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/media_url.dart';
 import '../../shared/widgets/skeleton/skeleton_box.dart';
 import '../../shared/widgets/editorial_chrome.dart';
 import 'host_chrome.dart';
@@ -84,10 +85,10 @@ class _HostOverviewScreenState extends State<HostOverviewScreen> {
         _error = err.message;
         _loading = false;
       });
-    } catch (err) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = err.toString();
+        _error = 'We couldn\'t load your host overview right now. Please try again.';
         _loading = false;
       });
     }
@@ -106,6 +107,7 @@ class _HostOverviewScreenState extends State<HostOverviewScreen> {
 
   List<Map<String, dynamic>> get _upcomingBookings {
     final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
     return _bookings.where((Map<String, dynamic> b) {
       final String s = _statusOf(b);
       if (s != 'CONFIRMED' && s != 'PENDING_HOST' && s != 'PAYMENT_PENDING') {
@@ -113,7 +115,9 @@ class _HostOverviewScreenState extends State<HostOverviewScreen> {
       }
       final DateTime? co =
           DateTime.tryParse(b['checkOutDate']?.toString() ?? '');
-      return co != null && co.isAfter(now);
+      if (co == null) return false;
+      final DateTime coDay = DateTime(co.year, co.month, co.day);
+      return !coDay.isBefore(today);
     }).toList()
       ..sort((Map<String, dynamic> a, Map<String, dynamic> b) {
         final DateTime? da =
@@ -128,6 +132,7 @@ class _HostOverviewScreenState extends State<HostOverviewScreen> {
 
   List<Map<String, dynamic>> get _currentStays {
     final DateTime now = DateTime.now();
+    final DateTime today = DateTime(now.year, now.month, now.day);
     return _bookings.where((Map<String, dynamic> b) {
       if (_statusOf(b) != 'CONFIRMED') return false;
       final DateTime? ci =
@@ -135,7 +140,9 @@ class _HostOverviewScreenState extends State<HostOverviewScreen> {
       final DateTime? co =
           DateTime.tryParse(b['checkOutDate']?.toString() ?? '');
       if (ci == null || co == null) return false;
-      return !now.isBefore(ci) && now.isBefore(co);
+      final DateTime ciDay = DateTime(ci.year, ci.month, ci.day);
+      final DateTime coDay = DateTime(co.year, co.month, co.day);
+      return !today.isBefore(ciDay) && !today.isAfter(coDay);
     }).toList();
   }
 
@@ -347,12 +354,15 @@ class _WelcomeHeader extends StatelessWidget {
                 ),
               ),
             ),
-            if (!kycApproved)
-              _CompactKycWarning(
-                status:
-                    onboarding?['verificationStatus']?.toString() ?? '',
-                onTap: onContinueKyc,
+            if (!kycApproved) ...<Widget>[
+              const SizedBox(width: 8),
+              Flexible(
+                child: _CompactKycWarning(
+                  status: onboarding?['verificationStatus']?.toString() ?? '',
+                  onTap: onContinueKyc,
+                ),
               ),
+            ],
           ],
         ),
         const SizedBox(height: 4),
@@ -654,7 +664,7 @@ class _MetricTapCell extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
-                    color: isMuted ? const Color(0xFF9CA3AF) : const Color(0xFF141917),
+                    color: isMuted ? const Color(0xFF6B7280) : const Color(0xFF141917),
                   ),
                 ),
               const SizedBox(height: 4),
@@ -672,17 +682,19 @@ class _MetricTapCell extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                   ],
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      letterSpacing: 0.6,
-                      fontWeight: isHighlighted ? FontWeight.w700 : FontWeight.w600,
-                      color: isHighlighted
-                          ? const Color(0xFF063B29)
-                          : isMuted
-                              ? const Color(0xFF9CA3AF)
-                              : const Color(0xFF6B7280),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        letterSpacing: 0.4,
+                        fontWeight: isHighlighted ? FontWeight.w700 : FontWeight.w600,
+                        color: isHighlighted
+                            ? const Color(0xFF063B29)
+                            : const Color(0xFF6B7280),
+                      ),
                     ),
                   ),
                 ],
@@ -886,9 +898,10 @@ class _RedesignedStayCard extends StatelessWidget {
     final String guestFirst = booking['guestFirstName']?.toString() ?? '';
     final String guestLast = booking['guestLastName']?.toString() ?? '';
     final String guest = '$guestFirst $guestLast'.trim();
-    final String cover = booking['coverImage']?.toString() ??
+    final String rawCover = booking['coverImage']?.toString() ??
         booking['propertyCover']?.toString() ??
         '';
+    final String cover = resolveMediaUrl(rawCover);
 
     final String checkInStr = booking['checkInDate']?.toString() ?? '';
     final String checkOutStr = booking['checkOutDate']?.toString() ?? '';
@@ -1279,10 +1292,17 @@ class _FinancialOverviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Map<String, dynamic>? balances = wallet?['balances'] is Map
+        ? Map<String, dynamic>.from(wallet!['balances'] as Map)
+        : null;
     final int available =
-        (wallet?['availableBalance'] as num?)?.toInt() ?? 0;
+        ((balances?['available'] ?? wallet?['availableBalance']) as num?)
+                ?.toInt() ??
+            0;
     final int pending =
-        (wallet?['pendingPayouts'] as num?)?.toInt() ?? 0;
+        ((balances?['pending'] ?? wallet?['pendingPayouts']) as num?)
+                ?.toInt() ??
+            0;
 
     return Material(
       color: Colors.white,

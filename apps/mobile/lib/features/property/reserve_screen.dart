@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -85,13 +87,15 @@ class _ReserveScreenState extends State<ReserveScreen> {
           session.setGuests(property.maxGuests, maxCapacity: property.maxGuests);
         }
         if (session.hasDates) {
-          _checkAvailability(property.id, session.checkIn!, session.checkOut!);
-          _loadQuote(
-            property.id,
-            session.checkIn!,
-            session.checkOut!,
-            session.guests,
-          );
+          await Future.wait(<Future<void>>[
+            _checkAvailability(property.id, session.checkIn!, session.checkOut!),
+            _loadQuote(
+              property.id,
+              session.checkIn!,
+              session.checkOut!,
+              session.guests,
+            ),
+          ]);
         }
       }
       try {
@@ -227,6 +231,11 @@ class _ReserveScreenState extends State<ReserveScreen> {
       return;
     }
     session.setGuests(target, maxCapacity: maxCapacity);
+    if (property != null && session.hasDates) {
+      unawaited(
+        _loadQuote(property.id, session.checkIn!, session.checkOut!, target),
+      );
+    }
   }
 
   void _handleOpenFilters() {
@@ -498,9 +507,11 @@ class _ReserveScreenState extends State<ReserveScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        property.locationLabel.isEmpty
-                            ? '${property.neighborhood}, ${property.city}'
-                            : property.locationLabel,
+                        property.locationLabel.isNotEmpty
+                            ? property.locationLabel
+                            : <String>[property.neighborhood, property.city]
+                                .where((String s) => s.trim().isNotEmpty)
+                                .join(', '),
                         style: AppTypography.supporting.copyWith(fontSize: 13, color: AppColors.foregroundSecondary),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -510,9 +521,13 @@ class _ReserveScreenState extends State<ReserveScreen> {
                         children: [
                           const Icon(Icons.star_rounded, size: 14, color: Color(0xFFD4AF37)),
                           const SizedBox(width: 3),
-                          Text(
-                            '${property.rating > 0 ? property.rating.toStringAsFixed(1) : "New"} · ${property.propertyType}',
-                            style: AppTypography.caption.copyWith(fontWeight: FontWeight.w600),
+                          Expanded(
+                            child: Text(
+                              '${property.rating > 0 ? property.rating.toStringAsFixed(1) : "New"} · ${property.propertyType}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.caption.copyWith(fontWeight: FontWeight.w600),
+                            ),
                           ),
                         ],
                       ),

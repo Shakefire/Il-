@@ -7,6 +7,7 @@ import '../../app/app_spacing.dart';
 import '../../app/app_typography.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/ile_api.dart';
+import '../../core/state/session_store.dart';
 import '../../shared/widgets/widgets.dart';
 
 /// Guest profile edit — PATCH `/api/auth/profile` (name + phone; email read-only).
@@ -74,13 +75,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Future<void> _save() async {
     if (_saving) return;
+    final String first = _firstName.text.trim();
+    final String last = _lastName.text.trim();
+    if (first.isEmpty || last.isEmpty) {
+      IleAlert.showSnackBar(
+        context: context,
+        message: 'Please enter both your first and last name.',
+        tone: IleAlertTone.critical,
+      );
+      return;
+    }
     setState(() => _saving = true);
+    final SessionStore? session = context.read<SessionStore?>();
     try {
       await context.read<IleApi>().updateProfile(
-            firstName: _firstName.text.trim(),
-            lastName: _lastName.text.trim(),
+            firstName: first,
+            lastName: last,
             phone: _phone.text.trim(),
           );
+      await session?.refreshUser();
       if (!mounted) return;
       setState(() => _saving = false);
       IleAlert.showSnackBar(
