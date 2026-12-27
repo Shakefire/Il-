@@ -226,8 +226,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           final String key = _filters[index];
           final bool selected = _filter == key;
           return FilterChip(
-            label: Text(key[0].toUpperCase() + key.substring(1)),
+            label: Text(
+              key[0].toUpperCase() + key.substring(1),
+              style: AppTypography.supporting.copyWith(
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? Colors.white : AppColors.foreground,
+              ),
+            ),
             selected: selected,
+            selectedColor: AppColors.emerald,
+            backgroundColor: AppColors.surface,
+            checkmarkColor: Colors.white,
+            side: BorderSide(
+              color: selected ? AppColors.emerald : AppColors.border,
+            ),
             onSelected: (_) {
               setState(() => _filter = key);
               _load();

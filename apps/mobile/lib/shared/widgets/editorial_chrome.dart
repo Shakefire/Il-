@@ -304,52 +304,60 @@ class TopNavBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            color: Color(0xE0FAFAF8),
-            border: Border(
-              bottom: BorderSide(color: EditorialColors.headerRule),
+    final Widget leading = explorePill
+        ? const _ExplorePill()
+        : IleCircularBackButton(
+            onPressed: onBack,
+            visualSize: 38,
+            fillColor: EditorialColors.card,
+            iconColor: EditorialColors.brand,
+            borderColor: EditorialColors.stroke,
+          );
+    final double reservedSide = explorePill ? 108 : 52;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              color: Color(0xE0FAFAF8),
+              border: Border(
+                bottom: BorderSide(color: EditorialColors.headerRule),
+              ),
             ),
-          ),
-          child: SizedBox(
-            height: AppSpacing.topNavHeight,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: explorePill ? 92 : 56,
+            child: SizedBox(
+              width: double.infinity,
+              height: AppSpacing.topNavHeight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Stack(
+                  fit: StackFit.expand,
+                  alignment: Alignment.center,
+                  children: [
+                    Center(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: reservedSide),
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: AppTypography.screenTitle.copyWith(fontSize: 20),
+                        ),
+                      ),
                     ),
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: AppTypography.screenTitle.copyWith(fontSize: 19),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: leading,
                     ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    child: explorePill
-                        ? const _ExplorePill()
-                        : IleCircularBackButton(
-                            onPressed: onBack,
-                            visualSize: 38,
-                            fillColor: EditorialColors.card,
-                            iconColor: EditorialColors.brand,
-                            borderColor: EditorialColors.stroke,
-                          ),
-                  ),
-                  Positioned(
-                    right: 0,
-                    child: trailing ?? const SizedBox(width: 38, height: 38),
-                  ),
-                ],
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: trailing ?? const SizedBox(width: 38, height: 38),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
