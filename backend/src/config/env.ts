@@ -48,7 +48,7 @@ const envSchema = z.object({
   SESSION_SECRET: z.string().min(32, "SESSION_SECRET must be at least 32 characters").default(
     "ile_dev_session_secret_not_for_production_use_change_me_now_2026"
   ),
-  SESSION_MAX_AGE_DAYS: z.coerce.number().int().positive().default(7),
+  SESSION_MAX_AGE_DAYS: z.coerce.number().int().positive().default(30),
 
   // ─── Cloudflare R2 (Image Storage) ───
   R2_ACCOUNT_ID: z.string().optional(),

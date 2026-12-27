@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authenticateNextRequest } from "@/lib/serverAuth";
 import { authService } from "@/../backend/src/modules/auth/auth.service";
 import { createSessionToken } from "@/../backend/src/lib/security";
+import { setSessionCookie } from "@/lib/session-cookie";
 
 export const dynamic = "force-dynamic";
 
@@ -56,13 +57,7 @@ export async function POST(req: NextRequest) {
       message: "Email successfully verified. You can now proceed with your owner profile.",
     });
 
-    response.cookies.set("session_token", token, {
-      path: "/",
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      maxAge: 30 * 24 * 60 * 60,
-    });
+    setSessionCookie(req, response, token);
 
     return response;
   } catch (err: any) {

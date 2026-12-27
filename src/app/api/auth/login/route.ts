@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authService, LoginSchema } from "@/../backend/src/modules/auth/auth.service";
 import { createSessionToken } from "@/../backend/src/lib/security";
+import { setSessionCookie } from "@/lib/session-cookie";
 
 export const dynamic = "force-dynamic";
 
@@ -34,13 +35,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    response.cookies.set("session_token", token, {
-      path: "/",
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      maxAge: 30 * 24 * 60 * 60,
-    });
+    setSessionCookie(req, response, token);
 
     return response;
   } catch (err: any) {

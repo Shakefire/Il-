@@ -142,11 +142,10 @@ export async function sendWebPush(params: {
 
 /** True when public+private VAPID keys and provider allow live encrypted send. */
 export function isWebPushSendReady(): boolean {
-  return (
-    env.WEB_PUSH_PROVIDER === "webpush" &&
-    !!env.WEB_PUSH_VAPID_PUBLIC_KEY &&
-    !!env.WEB_PUSH_VAPID_PRIVATE_KEY
-  )
+  const provider = process.env.WEB_PUSH_PROVIDER || env.WEB_PUSH_PROVIDER
+  const pub = process.env.WEB_PUSH_VAPID_PUBLIC_KEY || env.WEB_PUSH_VAPID_PUBLIC_KEY
+  const priv = process.env.WEB_PUSH_VAPID_PRIVATE_KEY || env.WEB_PUSH_VAPID_PRIVATE_KEY
+  return provider === "webpush" && !!pub && !!priv
 }
 
 /**

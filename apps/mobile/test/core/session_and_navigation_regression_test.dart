@@ -9,6 +9,7 @@ import 'package:ile_mobile/app/app_spacing.dart';
 import 'package:ile_mobile/core/api/api_client.dart';
 import 'package:ile_mobile/core/api/ile_api.dart';
 import 'package:ile_mobile/core/api/session_token_store.dart';
+import 'package:ile_mobile/core/services/notification_router.dart';
 import 'package:ile_mobile/core/state/notification_inbox_store.dart';
 import 'package:ile_mobile/core/state/session_store.dart';
 import 'package:ile_mobile/features/shell/marketplace_shell.dart';
@@ -241,5 +242,57 @@ void main() {
         },
       );
     }
+  });
+
+  group('Logout push revocation ordering & notification deep link mapping', () {
+    test('onBeforeLogout runs while bearer token is still present in store', () async {
+      final MockClient mockHttp = MockClient((http.Request req) async {
+        if (req.url.path.endsWith('/api/auth/me')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'user': <String, dynamic>{
+                'id': 'usr_rev',
+                'email': 'rev@example.test',
+                'role': 'guest',
+                'emailVerified': true,
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 200);
+      });
+
+      final _MemoryTokenStore store = _MemoryTokenStore('active_token_before_logout');
+      final ApiClient client = ApiClient(client: mockHttp, tokenStore: store);
+      final IleApi api = IleApi(client);
+      final SessionStore session = SessionStore(api);
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+
+      String? tokenSeenDuringBeforeLogout;
+      session.onBeforeLogout = () async {
+        tokenSeenDuringBeforeLogout = await store.read();
+      };
+
+      await session.logout();
+      expect(tokenSeenDuringBeforeLogout, 'active_token_before_logout');
+      expect(await store.read(), isNull);
+      expect(session.isAuthenticated, isFalse);
+    });
+
+    test('NotificationRouter resolves web and host/guest booking deep links accurately', () {
+      expect(
+        NotificationRouter.resolveDestination(deepLink: '/trips?bookingId=bk_99'),
+        '/bookings/status/bk_99',
+      );
+      expect(
+        NotificationRouter.resolveDestination(deepLink: '/host/reservations/bk_88'),
+        '/host/reservations/bk_88',
+      );
+      expect(
+        NotificationRouter.resolveDestination(deepLink: 'https://ilestays.ng/notifications'),
+        '/inbox',
+      );
+    });
   });
 }

@@ -776,7 +776,7 @@ class _ReserveScreenState extends State<ReserveScreen> {
                             Text(
                               amenity,
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w600,
                                 color: matches ? const Color(0xFF0B5D45) : const Color(0xFF6E6B64),
                               ),
@@ -998,7 +998,7 @@ class _CriteriaPillRow extends StatelessWidget {
               child: Text(
                 matchNote!,
                 style: const TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF0B5D45),
                 ),

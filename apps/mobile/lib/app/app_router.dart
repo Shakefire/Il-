@@ -224,23 +224,13 @@ GoRouter createAppRouter({SessionStore? sessionStore}) {
           return const DesignSystemPreviewScreen();
         },
       ),
-      StatefulShellRoute(
+      StatefulShellRoute.indexedStack(
         builder: (
           BuildContext context,
           GoRouterState state,
           StatefulNavigationShell navigationShell,
         ) {
           return MarketplaceShell(navigationShell: navigationShell);
-        },
-        navigatorContainerBuilder: (
-          BuildContext context,
-          StatefulNavigationShell navigationShell,
-          List<Widget> children,
-        ) {
-          return MarketplaceBranchPager(
-            navigationShell: navigationShell,
-            children: children,
-          );
         },
         branches: <StatefulShellBranch>[
           StatefulShellBranch(

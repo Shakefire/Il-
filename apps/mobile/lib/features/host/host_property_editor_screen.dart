@@ -2341,7 +2341,7 @@ class _HostPropertyEditorScreenState extends State<HostPropertyEditorScreen> {
                                   'COVER',
                                   style: TextStyle(
                                     color: Colors.white,
-                                    fontSize: 10,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),

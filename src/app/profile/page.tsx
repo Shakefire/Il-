@@ -21,7 +21,7 @@ import Button from "@/components/ui/Button"
 
 export default function ProfilePage() {
   const router = useRouter()
-  const { user, isAuthenticated, isLoading, logout, refreshUser } = useAuth()
+  const { user, isAuthenticated, isLoading, authError, logout, refreshUser } = useAuth()
   const [firstName, setFirstName] = useState("")
   const [lastName, setLastName] = useState("")
   const [phone, setPhone] = useState("")
@@ -34,10 +34,10 @@ export default function ProfilePage() {
   const [otpNotice, setOtpNotice] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
+    if (!isLoading && !isAuthenticated && !authError) {
       router.push("/login?next=/profile")
     }
-  }, [isLoading, isAuthenticated, router])
+  }, [isLoading, isAuthenticated, authError, router])
 
   useEffect(() => {
     if (!user) return

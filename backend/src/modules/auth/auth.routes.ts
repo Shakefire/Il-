@@ -5,6 +5,7 @@ import {
   createSessionToken,
   authenticateRequest,
   extractSession,
+  extractSessionForRefresh,
   refreshSessionToken,
 } from "../../lib/security";
 import { env } from "../../config/env";
@@ -277,18 +278,36 @@ export async function authRoutes(fastify: FastifyInstance) {
     return reply.send({ user });
   });
 
-  // POST /api/auth/session/refresh — sliding JWT for still-valid sessions
+  // POST /api/auth/session/refresh — sliding JWT for active or grace-window sessions
   fastify.post("/session/refresh", async (request, reply) => {
-    const session = await authenticateRequest(request, reply);
-    if (!session) return;
-    const token = refreshSessionToken(session);
+    const session = extractSessionForRefresh(request);
+    if (!session) {
+      return reply.status(401).send({
+        error: "Your session expired. Please sign in again to continue.",
+        code: "SESSION_INVALID",
+      });
+    }
+    const user = await authService.getCurrentUser(session.userId);
+    if (!user) {
+      return reply.status(401).send({ error: "Account not found", code: "SESSION_INVALID" });
+    }
+    const accountStatus = String((user as any).status || "active").toLowerCase();
+    if (accountStatus === "suspended" || accountStatus === "banned") {
+      return reply.status(403).send({ error: "Account is no longer active", code: "FORBIDDEN" });
+    }
+    const token = createSessionToken(
+      user.id,
+      user.email,
+      user.role,
+      (user as any).emailVerified !== false
+    );
     reply.setCookie("session_token", token, {
       path: "/",
       httpOnly: true,
       sameSite: "lax",
       maxAge: env.SESSION_MAX_AGE_DAYS * 24 * 60 * 60,
     });
-    return reply.send({ success: true, token });
+    return reply.send({ success: true, token, user });
   });
 
   // PATCH /api/auth/profile — guest/host self profile (name/phone only)

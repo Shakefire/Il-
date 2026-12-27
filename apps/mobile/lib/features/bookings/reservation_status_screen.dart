@@ -434,7 +434,7 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
                                 'CHECK-IN',
                                 style: AppTypography.caption.copyWith(
                                   letterSpacing: 0.8,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.textMuted,
                                 ),
@@ -462,7 +462,7 @@ class _ReservationStatusScreenState extends State<ReservationStatusScreen>
                                 'CHECK-OUT',
                                 style: AppTypography.caption.copyWith(
                                   letterSpacing: 0.8,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.textMuted,
                                 ),

@@ -647,7 +647,7 @@ class _BookingHeaderDelegate extends SliverPersistentHeaderDelegate {
                               unreadCount > 9 ? '9+' : '$unreadCount',
                               style: const TextStyle(
                                 color: Color(0xFF141917),
-                                fontSize: 9,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -1043,7 +1043,7 @@ class _SearchInputRow extends StatelessWidget {
                     Text(
                       topLabel,
                       style: const TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         color: Color(0xFF6E6B64),
                         fontWeight: FontWeight.w500,
                       ),
@@ -1081,7 +1081,7 @@ class _SearchInputRow extends StatelessWidget {
                             child: Text(
                               badgeText!,
                               style: const TextStyle(
-                                fontSize: 10.5,
+                                fontSize: 12,
                                 color: Color(0xFF0B5D45),
                                 fontWeight: FontWeight.w600,
                               ),
@@ -1862,7 +1862,7 @@ class _DualTabDateSheetState extends State<_DualTabDateSheet>
                       Text(
                         parts[1],
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: Color(0xFF6E6B64),
                         ),
                       ),

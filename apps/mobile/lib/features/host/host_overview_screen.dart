@@ -409,7 +409,7 @@ class _CompactKycWarning extends StatelessWidget {
                 Text(
                   HostMessages.verificationLabel(status),
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: fg,
                   ),
@@ -438,7 +438,7 @@ class _SectionHeaderLabel extends StatelessWidget {
     return Text(
       title,
       style: const TextStyle(
-        fontSize: 11,
+        fontSize: 12,
         letterSpacing: 0.8,
         fontWeight: FontWeight.w700,
         color: Color(0xFF6B7280),
@@ -675,7 +675,7 @@ class _MetricTapCell extends StatelessWidget {
                   Text(
                     label,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       letterSpacing: 0.6,
                       fontWeight: isHighlighted ? FontWeight.w700 : FontWeight.w600,
                       color: isHighlighted
@@ -1000,7 +1000,7 @@ class _RedesignedStayCard extends StatelessWidget {
                               Text(
                                 'CHECK-IN',
                                 style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 0.5,
                                   color: Color(0xFF6B7280),
@@ -1034,7 +1034,7 @@ class _RedesignedStayCard extends StatelessWidget {
                       child: Text(
                         '$nights ${nights == 1 ? 'Night' : 'Nights'}',
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: Color(0xFF063B29),
                         ),
@@ -1060,7 +1060,7 @@ class _RedesignedStayCard extends StatelessWidget {
                               Text(
                                 'CHECK-OUT',
                                 style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 0.5,
                                   color: Color(0xFF6B7280),
@@ -1105,7 +1105,7 @@ class _RedesignedStayCard extends StatelessWidget {
                           ? 'Staying now'
                           : HostMessages.bookingStatusLabel(status),
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: isCurrentStay
                             ? const Color(0xFF1D4ED8)

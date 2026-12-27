@@ -288,7 +288,7 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
                       const Text(
                         'HOST SETTINGS',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: AppColors.foregroundSecondary,
                           letterSpacing: 0.8,
@@ -401,7 +401,7 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
                       const Text(
                         'ACCOUNT',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: AppColors.foregroundSecondary,
                           letterSpacing: 0.8,
@@ -470,7 +470,7 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
                         child: Text(
                           'Ilé Host · Your Home Away From Home',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: AppColors.textMuted,
                           ),
                         ),

@@ -56,8 +56,6 @@ class _MarketplaceShellState extends State<MarketplaceShell> {
     ),
   ];
 
-  PageController? _pageController;
-
   @override
   void initState() {
     super.initState();
@@ -65,37 +63,24 @@ class _MarketplaceShellState extends State<MarketplaceShell> {
         widget.navigationShell.currentIndex.toDouble();
   }
 
-  void _bindController(PageController controller) {
-    if (_pageController == controller) return;
-    _pageController = controller;
+  @override
+  void didUpdateWidget(covariant MarketplaceShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final double target = widget.navigationShell.currentIndex.toDouble();
+    if (marketplaceSwipeOffset.value != target) {
+      marketplaceSwipeOffset.value = target;
+    }
   }
 
   void _handleDockTap(int index) {
     final int current = widget.navigationShell.currentIndex;
-    final PageController? controller = _pageController;
     if (index == current) {
       widget.navigationShell.goBranch(index, initialLocation: true);
       return;
     }
     HapticFeedback.selectionClick();
-    if (controller == null || !controller.hasClients) {
-      widget.navigationShell.goBranch(index);
-      marketplaceSwipeOffset.value = index.toDouble();
-      return;
-    }
-    final bool adjacent = (index - current).abs() == 1;
-    if (adjacent) {
-      controller.animateToPage(
-        index,
-        duration: const Duration(milliseconds: 320),
-        curve: EditorialLayout.tabSnap,
-      );
-    } else {
-      // Non-adjacent: jump without flashing intermediate tabs.
-      controller.jumpToPage(index);
-      widget.navigationShell.goBranch(index);
-      marketplaceSwipeOffset.value = index.toDouble();
-    }
+    widget.navigationShell.goBranch(index);
+    marketplaceSwipeOffset.value = index.toDouble();
   }
 
   @override
@@ -239,10 +224,6 @@ class _MarketplaceBranchPagerState extends State<MarketplaceBranchPager> {
     _controller.addListener(_handleScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.onControllerReady?.call(_controller);
-      // Reach into ancestor shell if present.
-      final _MarketplaceShellState? shell =
-          context.findAncestorStateOfType<_MarketplaceShellState>();
-      shell?._bindController(_controller);
     });
   }
 
@@ -422,8 +403,8 @@ class _DockButton extends StatelessWidget {
                     right: -8,
                     top: -4,
                     child: Container(
-                      constraints: const BoxConstraints(minWidth: 16),
-                      height: 16,
+                      constraints: const BoxConstraints(minWidth: 18),
+                      height: 18,
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       decoration: BoxDecoration(
                         color: EditorialColors.brand,
@@ -434,7 +415,7 @@ class _DockButton extends StatelessWidget {
                         badgeCount > 9 ? '9+' : '$badgeCount',
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 9,
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -464,7 +445,7 @@ class _DockButton extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppTypography.navLabel.copyWith(
-                fontSize: 11,
+                fontSize: 12,
                 color: color,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),

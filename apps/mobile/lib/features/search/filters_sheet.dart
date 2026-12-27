@@ -235,7 +235,7 @@ class _FiltersSheetState extends State<FiltersSheet> {
                     Text(
                       'SORT BY',
                       style: AppTypography.microLabel.copyWith(
-                        fontSize: 11,
+                        fontSize: 12,
                         letterSpacing: 0.8,
                         fontWeight: FontWeight.w700,
                         color: _inkMuted,
@@ -813,7 +813,7 @@ class _PriceReadout extends StatelessWidget {
           Text(
             label.toUpperCase(),
             style: AppTypography.microLabel.copyWith(
-              fontSize: 10,
+              fontSize: 12,
               letterSpacing: 0.8,
               color: const Color(0xFF6E6B64),
               fontWeight: FontWeight.w700,
@@ -1001,7 +1001,7 @@ class _AmenityTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.caption.copyWith(
-                        fontSize: 11,
+                        fontSize: 12,
                         color: const Color(0xFF6E6B64),
                       ),
                     ),

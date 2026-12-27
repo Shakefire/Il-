@@ -43,7 +43,7 @@ function dayGroup(iso?: string): "Today" | "Yesterday" | "Earlier" {
 
 export default function NotificationsPage() {
   const router = useRouter()
-  const { isAuthenticated, isLoading } = useAuth()
+  const { isAuthenticated, isLoading, authError } = useAuth()
   const [items, setItems] = useState<InboxItem[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -81,12 +81,12 @@ export default function NotificationsPage() {
   }, [filter])
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
+    if (!isLoading && !isAuthenticated && !authError) {
       router.push("/login?next=/notifications")
       return
     }
     if (isAuthenticated) void load()
-  }, [isLoading, isAuthenticated, router, load])
+  }, [isLoading, isAuthenticated, authError, router, load])
 
   const handleMarkAll = async () => {
     try {

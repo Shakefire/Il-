@@ -21,12 +21,14 @@ class SessionStore extends ChangeNotifier {
   bool _hasCompletedInitialRestore = false;
   bool _isSubmitting = false;
   String? _errorMessage;
+  Future<void> Function()? onBeforeLogout;
 
   User? get currentUser => _currentUser;
   /// Only true during cold-start session restoration so subsequent background
   /// refreshes never yank an authenticated user back to the splash screen.
   bool get isRestoringSession =>
       _isRestoringSession && !_hasCompletedInitialRestore;
+  bool get hasCompletedInitialRestore => _hasCompletedInitialRestore;
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
 
@@ -275,8 +277,13 @@ class SessionStore extends ChangeNotifier {
     }
   }
 
-  /// Signs out, revokes device session, and resets local state.
+  /// Signs out, revokes device session (while token is still valid), and resets local state.
   Future<void> logout() async {
+    try {
+      await onBeforeLogout?.call();
+    } catch (_) {
+      // Best-effort device push revocation before clearing session token.
+    }
     try {
       await _api.logout();
     } catch (_) {

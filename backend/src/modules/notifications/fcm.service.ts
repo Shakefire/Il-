@@ -88,7 +88,8 @@ export async function sendFcmPush(params: {
   const token = tokenValidation.value
 
   const creds = getFirebaseCredentials()
-  const ready = env.PUSH_PROVIDER === "fcm" && !!creds
+  const activeProvider = process.env.PUSH_PROVIDER || env.PUSH_PROVIDER
+  const ready = activeProvider === "fcm" && !!creds
 
   // 2. Unconfigured / Console Provider handling
   if (!ready) {

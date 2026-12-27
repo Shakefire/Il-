@@ -72,19 +72,82 @@ export function verifySessionToken(token: string): SessionPayload | null {
 }
 
 /**
+ * Verify a session token signature and allow a bounded refresh grace window
+ * past `exp` (default 7 days) so active users with a slightly expired JWT
+ * can seamlessly rotate their token via `/api/auth/session/refresh`.
+ */
+export function verifySessionTokenForRefresh(
+  token: string,
+  graceSeconds: number = 7 * 24 * 60 * 60
+): SessionPayload | null {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+
+    const [header, body, signature] = parts;
+    const expectedSig = crypto
+      .createHmac("sha256", env.SESSION_SECRET)
+      .update(`${header}.${body}`)
+      .digest("base64url");
+
+    if (signature !== expectedSig) return null;
+
+    const payload: SessionPayload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.exp && payload.exp + graceSeconds < now) {
+      return null;
+    }
+
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Extract session from request without sending error responses.
- * Returns null if no valid session found.
+ * Checks Authorization Bearer first; if missing or invalid/stale, falls back to
+ * the `session_token` cookie so a stale localStorage token never shadows a valid cookie.
  */
 export function extractSession(request: FastifyRequest): SessionPayload | null {
   const authHeader = request.headers.authorization;
-  let token = authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : null;
-
-  if (!token && (request as any).cookies?.session_token) {
-    token = (request as any).cookies.session_token;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const bearer = authHeader.substring(7).trim();
+    if (bearer) {
+      const payload = verifySessionToken(bearer);
+      if (payload) return payload;
+    }
   }
 
-  if (!token) return null;
-  return verifySessionToken(token);
+  const cookieToken = (request as any).cookies?.session_token;
+  if (cookieToken && typeof cookieToken === "string") {
+    const payload = verifySessionToken(cookieToken);
+    if (payload) return payload;
+  }
+
+  return null;
+}
+
+/**
+ * Extract session for `/api/auth/session/refresh` with grace window support.
+ */
+export function extractSessionForRefresh(request: FastifyRequest): SessionPayload | null {
+  const authHeader = request.headers.authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const bearer = authHeader.substring(7).trim();
+    if (bearer) {
+      const payload = verifySessionTokenForRefresh(bearer);
+      if (payload) return payload;
+    }
+  }
+
+  const cookieToken = (request as any).cookies?.session_token;
+  if (cookieToken && typeof cookieToken === "string") {
+    const payload = verifySessionTokenForRefresh(cookieToken);
+    if (payload) return payload;
+  }
+
+  return null;
 }
 
 /**

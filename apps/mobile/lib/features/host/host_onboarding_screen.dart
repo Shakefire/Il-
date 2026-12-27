@@ -1408,7 +1408,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
                 Text(
                   uploaded ? 'Document attached' : hint,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     color: uploaded ? const Color(0xFF065F46) : const Color(0xFF9CA3AF),
                   ),
                 ),
@@ -1590,7 +1590,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
                       const Text(
                         'Verified Account Holder',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: Color(0xFF065F46),
                         ),
@@ -1898,7 +1898,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
                   ),
                   Text(
                     desc,
-                    style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280)),
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
                   ),
                 ],
               ),
@@ -2099,7 +2099,7 @@ class _HostOnboardingScreenState extends State<HostOnboardingScreen> {
             child: Text(
               value,
               style: const TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: Color(0xFF92400E),
               ),

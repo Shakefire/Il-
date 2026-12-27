@@ -153,7 +153,7 @@ class IleVerifiedBadge extends StatelessWidget {
         child: Text(
           label,
           style: AppTypography.microLabel.copyWith(
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
             letterSpacing: 0,
             color: AppColors.foreground,

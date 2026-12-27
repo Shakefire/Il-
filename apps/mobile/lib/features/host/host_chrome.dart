@@ -194,7 +194,7 @@ class _HostChromeAppBarState extends State<HostChromeAppBar>
               textColor: AppColors.charcoal,
               textStyle: const TextStyle(
                 fontWeight: FontWeight.w700,
-                fontSize: 10,
+                fontSize: 12,
               ),
               child: const Icon(
                 Icons.notifications_none_rounded,

@@ -201,7 +201,7 @@ interface HostPayout {
 
 export default function HostDashboardPage() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading, authError } = useAuth();
   const [properties, setProperties] = useState<HostProperty[]>([]);
   const [bookings, setBookings] = useState<HostBooking[]>([]);
   const [activeTab, setActiveTab] = useState<HostDashboardTab>(() => {
@@ -258,7 +258,7 @@ export default function HostDashboardPage() {
   const [availabilityMessage, setAvailabilityMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
+    if (!isLoading && !isAuthenticated && !authError) {
       router.push("/login?next=/host/dashboard");
     }
   }, [isLoading, isAuthenticated, router]);

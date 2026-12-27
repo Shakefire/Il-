@@ -56,11 +56,21 @@ const ensureServiceWorker = async (): Promise<ServiceWorkerRegistration> => {
   return navigator.serviceWorker.register(SW_PATH, { scope: "/" })
 }
 
+const webPushAuthHeaders = (jsonBody = false): Record<string, string> => {
+  const headers: Record<string, string> = {}
+  if (jsonBody) headers["Content-Type"] = "application/json"
+  if (typeof window !== "undefined") {
+    const token = window.localStorage.getItem("ile_token")
+    if (token) headers["Authorization"] = `Bearer ${token}`
+  }
+  return headers
+}
+
 const postDeviceToken = async (token: string): Promise<void> => {
   const res = await fetch("/api/notifications/devices", {
     method: "POST",
     credentials: "include",
-    headers: { "Content-Type": "application/json" },
+    headers: webPushAuthHeaders(true),
     body: JSON.stringify({
       token,
       platform: "web",
@@ -80,7 +90,7 @@ const deleteDeviceToken = async (token: string): Promise<void> => {
   await fetch("/api/notifications/devices", {
     method: "DELETE",
     credentials: "include",
-    headers: { "Content-Type": "application/json" },
+    headers: webPushAuthHeaders(true),
     body: JSON.stringify({ token }),
   })
 }

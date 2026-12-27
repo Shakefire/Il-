@@ -1624,7 +1624,7 @@ class _NearbyNeighborhoodsSection extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.caption.copyWith(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: EditorialColors.inkMuted,
                         ),
                       ),

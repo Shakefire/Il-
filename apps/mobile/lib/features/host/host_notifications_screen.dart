@@ -419,7 +419,7 @@ class _HostNotificationsScreenState extends State<HostNotificationsScreen>
                         Text(
                           timeStr,
                           style: AppTypography.caption.copyWith(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: AppColors.foregroundMuted,
                           ),
                         ),

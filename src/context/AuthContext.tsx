@@ -15,6 +15,7 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  authError: string | null;
   login: (credentials: LoginCredentials) => Promise<User>;
   register: (credentials: RegisterCredentials) => Promise<User>;
   registerOwner: (credentials: RegisterOwnerCredentials) => Promise<User>;
@@ -28,6 +29,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const userRef = useRef<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const setUserSafe = useCallback((next: User | null) => {
     userRef.current = next;
@@ -37,13 +39,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshUser = useCallback(async () => {
     try {
       const currentUser = await authApi.me();
+      setAuthError(null);
       setUserSafe(currentUser);
       return currentUser;
     } catch (err) {
       // Transient 5xx / 429 / network errors MUST NOT wipe an authenticated session
+      // nor trigger an accidental redirect to /login.
       if (err instanceof TransientAuthError) {
+        setAuthError(err.message);
         return userRef.current;
       }
+      setAuthError(null);
       setUserSafe(null);
       return null;
     } finally {
@@ -99,6 +105,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         isLoading,
         isAuthenticated: !!user,
+        authError,
         login,
         register,
         registerOwner,

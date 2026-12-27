@@ -12,6 +12,7 @@ import '../../core/constants/app_routes.dart';
 import '../../core/guest_flow_errors.dart';
 import '../../core/push/push_messaging_service.dart';
 import '../../core/services/notification_router.dart';
+import '../../core/state/session_store.dart';
 import '../../shared/widgets/editorial_chrome.dart';
 import '../../shared/widgets/ile_circular_back_button.dart';
 import '../../shared/widgets/ile_empty_state.dart';
@@ -133,16 +134,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         await context.read<IleApi>().markNotificationRead(id);
       } catch (_) {}
     }
+    if (!mounted) return;
+    final bool authed = context.read<SessionStore?>()?.isAuthenticated ?? true;
     final String? deepLink = item['deepLink'] as String?;
-    if (deepLink != null && deepLink.isNotEmpty && mounted) {
+    if (deepLink != null && deepLink.isNotEmpty) {
       NotificationRouter.navigate(
         context: context,
-        isAuthenticated: true,
+        isAuthenticated: authed,
         deepLink: deepLink,
         entityType: item['entityType'] as String?,
         entityId: item['entityId'] as String?,
         eventType: item['eventType'] as String?,
       );
+      return;
     }
     await _load();
   }

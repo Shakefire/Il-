@@ -72,6 +72,7 @@ class _IleAppState extends State<IleApp> {
     _pushMessaging.onForegroundInboxHint = () {
       _inboxStore.refresh(limit: 1);
     };
+    _sessionStore.onBeforeLogout = _pushMessaging.clearOnLogout;
     _sessionStore.addListener(_handleSessionChanged);
     _handleSessionChanged();
   }
@@ -87,6 +88,23 @@ class _IleAppState extends State<IleApp> {
       _pushMessaging.clearOnLogout();
     }
     _wasAuthenticated = authed;
+
+    // If a push notification arrived during cold-start session restore and we are
+    // now authenticated, resume the pending destination without losing session.
+    if (_sessionStore.hasCompletedInitialRestore && authed) {
+      final String? pending = NotificationRouter.pendingDestination;
+      if (pending != null && pending.isNotEmpty) {
+        NotificationRouter.clearPendingDestination();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          try {
+            _router.go(pending);
+          } catch (_) {
+            _router.go(AppRoutes.notificationsTab);
+          }
+        });
+      }
+    }
   }
 
   void _handlePushDeepLink(String deepLink) {
@@ -94,11 +112,12 @@ class _IleAppState extends State<IleApp> {
       final String destination = NotificationRouter.resolveDestination(
         deepLink: deepLink,
       );
-      // Always stash first so splash / auth redirect can resume after restore.
+      // Always stash first so splash / auth restore can resume after restore completes.
       NotificationRouter.preservePendingDestination(destination);
-      if (_sessionStore.isRestoringSession) {
+      if (_sessionStore.isRestoringSession ||
+          !_sessionStore.hasCompletedInitialRestore) {
         debugPrint(
-          '[IlePush] deferred deep link until session restore: $destination',
+          '[IlePush] deferred deep link until session restore completes: $destination',
         );
         return;
       }

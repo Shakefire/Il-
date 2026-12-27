@@ -54,6 +54,11 @@ const nextConfig = {
         permanent: false,
       },
       {
+        source: "/host/reservations/:id",
+        destination: "/host/dashboard?tab=bookings&bookingId=:id",
+        permanent: false,
+      },
+      {
         source: "/host/listings",
         destination: "/host/dashboard",
         permanent: false,

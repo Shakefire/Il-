@@ -32,7 +32,8 @@ function parseJwtPayload(token: string): JwtSessionPayload | null {
 }
 
 export function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
+  const fullPath = `${pathname}${search || ""}`;
 
   // Let /api/* requests be handled directly by rewrites to backend
   if (pathname.startsWith("/api/")) {
@@ -52,7 +53,7 @@ export function middleware(request: NextRequest) {
   if (isAdminRoute) {
     if (userRole !== "admin") {
       const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("next", pathname);
+      loginUrl.searchParams.set("next", fullPath);
       return NextResponse.redirect(loginUrl);
     }
     return NextResponse.next();
@@ -63,16 +64,11 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // 3. Host Workspace protection: Requires authenticated and verified session
+  // 3. Host Workspace protection: Requires authenticated session (unverified accounts are handled in-app, never looped to /login)
   if (isHostRoute) {
     if (!sessionToken || !jwtPayload) {
       const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("next", pathname);
-      return NextResponse.redirect(loginUrl);
-    }
-    if (jwtPayload.emailVerified === false) {
-      const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("next", pathname);
+      loginUrl.searchParams.set("next", fullPath);
       return NextResponse.redirect(loginUrl);
     }
     return NextResponse.next();
@@ -87,7 +83,7 @@ export function middleware(request: NextRequest) {
 
     if (!sessionToken || !jwtPayload) {
       const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("next", pathname);
+      loginUrl.searchParams.set("next", fullPath);
       return NextResponse.redirect(loginUrl);
     }
     return NextResponse.next();

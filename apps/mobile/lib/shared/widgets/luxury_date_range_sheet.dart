@@ -802,7 +802,7 @@ class _DateCard extends StatelessWidget {
                 Text(
                   label,
                   style: AppTypography.microLabel.copyWith(
-                    fontSize: 10,
+                    fontSize: 12,
                     letterSpacing: 0.8,
                     color: EditorialColors.inkMuted,
                     fontWeight: FontWeight.w700,
@@ -833,7 +833,7 @@ class _DateCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.caption.copyWith(
-                        fontSize: 11,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: EditorialColors.brand,
                       ),
@@ -845,7 +845,7 @@ class _DateCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.caption.copyWith(
-                      fontSize: 11,
+                      fontSize: 12,
                       color: EditorialColors.inkMuted,
                     ),
                   ),
@@ -1034,7 +1034,7 @@ class _MonthBlock extends StatelessWidget {
                   child: Text(
                     '✦ Peak Season',
                     style: AppTypography.caption.copyWith(
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: EditorialColors.brand,
                       letterSpacing: 0.2,

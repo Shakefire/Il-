@@ -53,7 +53,7 @@ const EDITABLE = [
 
 export default function NotificationPreferencesPage() {
   const router = useRouter()
-  const { isAuthenticated, isLoading } = useAuth()
+  const { isAuthenticated, isLoading, authError } = useAuth()
   const [prefs, setPrefs] = useState<PrefRow[]>([])
   const [settings, setSettings] = useState<Settings>({})
   const [devices, setDevices] = useState<DeviceRow[]>([])
@@ -100,7 +100,7 @@ export default function NotificationPreferencesPage() {
   }, [])
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
+    if (!isLoading && !isAuthenticated && !authError) {
       router.push("/login?next=/notifications/preferences")
       return
     }
@@ -108,7 +108,7 @@ export default function NotificationPreferencesPage() {
       void load()
       void syncWebPushIfAlreadyGranted().then(setWebPush)
     }
-  }, [isLoading, isAuthenticated, router, load])
+  }, [isLoading, isAuthenticated, authError, router, load])
 
   const patchPref = async (
     category: string,

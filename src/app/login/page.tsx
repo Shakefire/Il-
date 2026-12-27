@@ -82,11 +82,23 @@ function LoginForm() {
         }
       }
 
-      // Role-based post-auth direct routing: admin -> /admin, all others -> /host/dashboard
+      // Honor safe relative nextUrl across guest, host, and admin routes (including notifications)
+      const safeNext =
+        nextUrl &&
+        nextUrl.startsWith("/") &&
+        !nextUrl.startsWith("//") &&
+        !nextUrl.startsWith("/login")
+          ? nextUrl
+          : null;
+
       if (user.role === "admin") {
-        router.push(nextUrl && nextUrl.startsWith("/admin") ? nextUrl : "/admin");
+        router.push(safeNext || "/admin");
+      } else if (safeNext && !safeNext.startsWith("/admin")) {
+        router.push(safeNext);
+      } else if (user.role === "host") {
+        router.push("/host/dashboard");
       } else {
-        router.push(nextUrl && nextUrl.startsWith("/host") ? nextUrl : "/host/dashboard");
+        router.push("/");
       }
     } catch (err: unknown) {
       const message =
