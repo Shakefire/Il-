@@ -45,6 +45,44 @@ export interface AuthResponse {
   message?: string;
 }
 
+let _refreshInFlight: Promise<boolean> | null = null;
+
+async function refreshWebSessionOnce(): Promise<boolean> {
+  if (_refreshInFlight) return _refreshInFlight;
+  _refreshInFlight = (async () => {
+    try {
+      const token = typeof window !== "undefined" ? localStorage.getItem("ile_token") : null;
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const res = await fetch("/api/auth/session/refresh", {
+        method: "POST",
+        credentials: "include",
+        headers,
+      });
+      if (!res.ok) return false;
+      const data = await res.json().catch(() => null);
+      if (typeof window !== "undefined" && data?.token) {
+        localStorage.setItem("ile_token", data.token);
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      _refreshInFlight = null;
+    }
+  })();
+  return _refreshInFlight;
+}
+
+export class TransientAuthError extends Error {
+  status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = "TransientAuthError";
+    this.status = status;
+  }
+}
+
 export const authApi = {
   async login({ email, password }: LoginCredentials): Promise<AuthResponse> {
     if (!email || !password) {
@@ -276,22 +314,55 @@ export const authApi = {
   },
 
   async me(): Promise<User | null> {
-    try {
+    const fetchMe = async (): Promise<Response> => {
       const token = typeof window !== "undefined" ? localStorage.getItem("ile_token") : null;
       const headers: Record<string, string> = {};
       if (token) headers["Authorization"] = `Bearer ${token}`;
-
-      const res = await fetch("/api/auth/me", {
+      return fetch("/api/auth/me", {
         credentials: "include",
         headers,
+        cache: "no-store",
       });
+    };
 
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data.user;
+    let res: Response;
+    try {
+      res = await fetchMe();
     } catch {
+      throw new TransientAuthError("Network unavailable while checking session.");
+    }
+
+    if (res.status === 401) {
+      const refreshed = await refreshWebSessionOnce();
+      if (refreshed) {
+        try {
+          res = await fetchMe();
+        } catch {
+          throw new TransientAuthError("Network unavailable after session refresh.");
+        }
+      }
+    }
+
+    if (res.status === 401) {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("ile_token");
+        localStorage.removeItem("ile_user");
+      }
       return null;
     }
+
+    if (!res.ok) {
+      throw new TransientAuthError(
+        "Temporary server error while checking session.",
+        res.status
+      );
+    }
+
+    const data = await res.json();
+    if (typeof window !== "undefined" && data?.user) {
+      localStorage.setItem("ile_user", JSON.stringify(data.user));
+    }
+    return data?.user ?? null;
   },
 
   async logout(): Promise<void> {

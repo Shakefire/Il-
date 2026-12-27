@@ -17,9 +17,10 @@ function parseJwtPayload(token: string): JwtSessionPayload | null {
   try {
     const parts = token.split(".");
     if (parts.length !== 3) return null;
-    // Decode base64url payload
+    // Decode base64url payload with required '=' padding for strict Edge atob()
     const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const jsonStr = atob(base64);
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const jsonStr = atob(padded);
     const payload = JSON.parse(jsonStr);
     if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) {
       return null;

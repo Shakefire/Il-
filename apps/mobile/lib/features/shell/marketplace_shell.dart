@@ -162,6 +162,7 @@ class _MarketplaceShellState extends State<MarketplaceShell> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(
                     minHeight: AppSpacing.dockHeight,
+                    maxHeight: AppSpacing.dockHeight + 16,
                   ),
                   child: ValueListenableBuilder<double>(
                     valueListenable: marketplaceSwipeOffset,
@@ -171,6 +172,7 @@ class _MarketplaceShellState extends State<MarketplaceShell> {
                       Widget? child,
                     ) {
                       return Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: List<Widget>.generate(_items.length, (
                           int index,
                         ) {
@@ -400,9 +402,13 @@ class _DockButton extends StatelessWidget {
       label: label,
       child: InkWell(
         onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
+        borderRadius: BorderRadius.circular(24),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
             Stack(
               clipBehavior: Clip.none,
               children: [
@@ -464,6 +470,7 @@ class _DockButton extends StatelessWidget {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

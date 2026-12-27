@@ -90,13 +90,16 @@ GoRouter createAppRouter({SessionStore? sessionStore}) {
           loc == AppRoutes.welcome ||
           loc == AppRoutes.otp;
       final bool isHostRoute = loc.startsWith('/host');
-      final bool isAccountRoute = loc == AppRoutes.bookings ||
-          loc == AppRoutes.inbox ||
-          loc.startsWith('/profile') ||
+      // Shell tabs (/bookings, /inbox, /profile) render their own GuestSignInGate
+      // cleanly without hijacking tab navigation. Sub-routes stay strictly protected.
+      final bool isProtectedSubRoute =
+          loc == AppRoutes.editProfile ||
+          loc == AppRoutes.notificationPreferences ||
           loc.startsWith('/bookings/status/');
 
-      // Unauthenticated user trying to access protected host or account routes
-      if (!sessionStore.isAuthenticated && (isHostRoute || isAccountRoute)) {
+      // Unauthenticated user trying to access protected host or account sub-routes
+      if (!sessionStore.isAuthenticated &&
+          (isHostRoute || isProtectedSubRoute)) {
         return '${AppRoutes.login}?returnTo=${Uri.encodeComponent(state.uri.toString())}';
       }
 

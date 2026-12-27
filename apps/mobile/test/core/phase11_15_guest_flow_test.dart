@@ -50,7 +50,7 @@ void main() {
       GuestFlowError.from(
         ApiException(message: 'Unauthorized', statusCode: 401),
       ).title,
-      'Authentication required',
+      'Sign in required',
     );
     final GuestFlowError pending = GuestFlowError.from(
       ApiException(

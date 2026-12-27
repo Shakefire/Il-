@@ -10,7 +10,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
 
-  const token = createSessionToken(session.userId, session.email, session.role);
+  const token = createSessionToken(
+    session.userId,
+    session.email,
+    session.role,
+    session.emailVerified !== false
+  );
 
   const res = NextResponse.json({ success: true, token });
   res.cookies.set("session_token", token, {
@@ -18,7 +23,7 @@ export async function POST(req: NextRequest) {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: 7 * 24 * 60 * 60,
+    maxAge: 30 * 24 * 60 * 60,
   });
   return res;
 }

@@ -18,11 +18,15 @@ class SessionStore extends ChangeNotifier {
 
   User? _currentUser;
   bool _isRestoringSession = true;
+  bool _hasCompletedInitialRestore = false;
   bool _isSubmitting = false;
   String? _errorMessage;
 
   User? get currentUser => _currentUser;
-  bool get isRestoringSession => _isRestoringSession;
+  /// Only true during cold-start session restoration so subsequent background
+  /// refreshes never yank an authenticated user back to the splash screen.
+  bool get isRestoringSession =>
+      _isRestoringSession && !_hasCompletedInitialRestore;
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
 
@@ -38,38 +42,46 @@ class SessionStore extends ChangeNotifier {
       _currentUser?.profile?.onboardingCompleted ?? false;
   bool get isHostApproved => _currentUser?.profile?.isApproved ?? false;
 
-  /// Restores session on cold start or network reconnect without wiping credentials on network failures.
+  /// Restores session on cold start or refreshes profile without wiping credentials on transient failures.
   Future<bool> restoreSession() async {
-    _isRestoringSession = true;
-    _errorMessage = null;
-    notifyListeners();
+    if (!_hasCompletedInitialRestore) {
+      _isRestoringSession = true;
+      _errorMessage = null;
+      notifyListeners();
+    }
 
     try {
       final Map<String, dynamic>? rawUser = await _api.getCurrentUser();
       if (rawUser != null) {
         _currentUser = User.fromJson(rawUser);
         _isRestoringSession = false;
+        _hasCompletedInitialRestore = true;
         notifyListeners();
         return true;
       } else {
+        // getCurrentUser() returns null only when no token exists or server confirmed 401
         _currentUser = null;
         _isRestoringSession = false;
+        _hasCompletedInitialRestore = true;
         notifyListeners();
         return false;
       }
     } on ApiException catch (err) {
       if (err.statusCode == 401) {
-        // Expired or invalid token — safely clear local session
+        // Confirmed expired/revoked session — safely clear local session
         await _api.logout();
         _currentUser = null;
       }
+      // 403 / 429 / 5xx: preserve existing _currentUser!
       _isRestoringSession = false;
+      _hasCompletedInitialRestore = true;
       notifyListeners();
-      return false;
+      return _currentUser != null;
     } catch (e) {
-      // Temporary network error — preserve state, avoid kicking logged-in user
+      // Temporary network error — preserve state, never kick logged-in user
       debugPrint('[SessionStore] Session check network glitch: $e');
       _isRestoringSession = false;
+      _hasCompletedInitialRestore = true;
       notifyListeners();
       return _currentUser != null;
     }

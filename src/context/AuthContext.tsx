@@ -1,7 +1,14 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { authApi, User, LoginCredentials, RegisterCredentials, RegisterOwnerCredentials } from "@/lib/auth";
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
+import {
+  authApi,
+  TransientAuthError,
+  User,
+  LoginCredentials,
+  RegisterCredentials,
+  RegisterOwnerCredentials,
+} from "@/lib/auth";
 import { revokeWebPushOnLogout, syncWebPushIfAlreadyGranted } from "@/lib/web-push-client";
 
 interface AuthContextType {
@@ -19,20 +26,30 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const userRef = useRef<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  const setUserSafe = useCallback((next: User | null) => {
+    userRef.current = next;
+    setUser(next);
+  }, []);
 
   const refreshUser = useCallback(async () => {
     try {
       const currentUser = await authApi.me();
-      setUser(currentUser);
+      setUserSafe(currentUser);
       return currentUser;
-    } catch {
-      setUser(null);
+    } catch (err) {
+      // Transient 5xx / 429 / network errors MUST NOT wipe an authenticated session
+      if (err instanceof TransientAuthError) {
+        return userRef.current;
+      }
+      setUserSafe(null);
       return null;
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [setUserSafe]);
 
   useEffect(() => {
     refreshUser();
@@ -41,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (credentials: LoginCredentials) => {
     const res = await authApi.login(credentials);
     if (res.user) {
-      setUser(res.user);
+      setUserSafe(res.user);
       void syncWebPushIfAlreadyGranted();
       return res.user;
     }
@@ -51,7 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const register = async (credentials: RegisterCredentials) => {
     const res = await authApi.register(credentials);
     if (res.user) {
-      setUser(res.user);
+      setUserSafe(res.user);
       return res.user;
     }
     throw new Error("No user returned from registration.");
@@ -60,7 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const registerOwner = async (credentials: RegisterOwnerCredentials) => {
     const res = await authApi.registerOwner(credentials);
     if (res.user) {
-      setUser(res.user);
+      setUserSafe(res.user);
       return res.user;
     }
     throw new Error("No user returned from owner registration.");
@@ -73,7 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Best-effort; session clear still proceeds.
     }
     await authApi.logout();
-    setUser(null);
+    setUserSafe(null);
   };
 
   return (

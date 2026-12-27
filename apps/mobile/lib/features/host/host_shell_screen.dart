@@ -11,6 +11,7 @@ import '../../app/app_spacing.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/ile_api.dart';
 import '../../core/constants/app_routes.dart';
+import '../../core/state/session_store.dart';
 import '../../core/utils/user_role.dart';
 import '../../shared/widgets/editorial_chrome.dart';
 import '../../shared/widgets/ile_empty_state.dart';
@@ -97,6 +98,18 @@ class _HostShellScreenState extends State<HostShellScreen> {
   }
 
   Future<void> _gate() async {
+    final SessionStore? session = context.read<SessionStore?>();
+    if (session != null && (session.isHost || session.isAdmin)) {
+      if (mounted) {
+        setState(() {
+          _isHost = true;
+          _loading = false;
+          _error = null;
+        });
+      }
+      return;
+    }
+
     setState(() {
       _loading = true;
       _error = null;
@@ -225,8 +238,10 @@ class _HostShellScreenState extends State<HostShellScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(
                     minHeight: AppSpacing.dockHeight,
+                    maxHeight: AppSpacing.dockHeight + 16,
                   ),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: List<Widget>.generate(_items.length, (int i) {
                       final _HostDockItem item = _items[i];
                       final bool active = _index == i;

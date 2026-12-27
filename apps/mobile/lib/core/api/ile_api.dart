@@ -910,14 +910,25 @@ class IleApi {
   }
 
   Future<Map<String, dynamic>?> getCurrentUser() async {
+    final String? token = await _client.getToken();
+    if (token == null || token.isEmpty) {
+      return null;
+    }
     try {
       final dynamic body = await _client.get('/api/auth/me');
       if (body is Map && body['user'] is Map<String, dynamic>) {
         return body['user'] as Map<String, dynamic>;
       }
+      if (body is Map && body['user'] is Map) {
+        return Map<String, dynamic>.from(body['user'] as Map);
+      }
       return null;
     } on ApiException catch (err) {
-      if (err.statusCode == 401) return null;
+      if (err.statusCode == 401) {
+        // Only clear token after ApiClient's single-flight refresh already failed
+        await _client.setToken(null);
+        return null;
+      }
       rethrow;
     }
   }
